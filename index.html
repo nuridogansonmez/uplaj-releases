@@ -66,6 +66,13 @@
   dialog .row { display:flex; gap:8px; justify-content:flex-end; margin-top:14px; }
   body.fixed:not(.solo) #grid { grid-template-columns:repeat(var(--cols), minmax(0,1fr)); grid-template-rows:repeat(var(--rows), minmax(0,1fr)); grid-auto-rows:0; overflow:hidden; }
   .tile.off { display:none; }
+  #pickWrap { position:relative; display:none; }
+  body.fixed:not(.solo) #pickWrap { display:inline-block; }
+  #pickBox { display:none; position:absolute; top:100%; left:0; z-index:50; margin-top:4px; background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:8px; min-width:180px; box-shadow:0 6px 20px #0008; }
+  #pickBox.on { display:block; }
+  #pickBox label { display:flex; gap:6px; align-items:center; padding:3px 2px; white-space:nowrap; cursor:pointer; }
+  #pickBox .pk-foot { display:flex; gap:4px; margin-top:6px; }
+  #pick.has { background:var(--acc); border-color:var(--acc); color:#fff; }
   #pager { display:none; gap:4px; align-items:center; color:var(--dim); }
   body.fixed:not(.solo) #pager.many { display:flex; }
   .otpmenu { position:absolute; top:34px; right:8px; z-index:5; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:6px; min-width:220px; box-shadow:0 6px 20px #0008; }
@@ -94,6 +101,7 @@
     <option value="auto">Düzen: otomatik</option><option value="tabs">Sekmeli (üstte sekmeler)</option><option value="1">1'li</option><option value="2">2'li</option>
     <option value="4">4'lü</option><option value="6">6'lı</option><option value="8">8'li</option><option value="9">9'lu</option>
   </select>
+  <span id="pickWrap"><button id="pick" title="Grid'de hangi makineler görünsün">Makineler</button><div id="pickBox"></div></span>
   <span id="pager"><button id="pgPrev">‹</button><span id="pgText"></span><button id="pgNext">›</button></span>
   <button id="solo" title="Seçili makineyi büyüt / grid'e dön">Büyüt</button>
   <button id="share" title="Makine listesini ortağına göndermek için kopyala / yapıştır">Liste</button>
@@ -152,7 +160,10 @@ let machines = store.get("uplaj.machines", []);
 $("user").value = store.get("uplaj.user", "");
 $("mode").value = store.get("uplaj.mode", "abs");
 $("cmdctrl").checked = store.get("uplaj.cmdctrl", false);
-const me = () => $("user").value.trim() || "isimsiz";
+// İsim boşsa her tarayıcıya ayrı bir isim: iki "isimsiz" kontrolü birbirine karıştırmasın
+let anon = store.get("uplaj.anon", "");
+if (!anon) { anon = "isimsiz-" + (100 + Math.floor(Math.random() * 900)); store.set("uplaj.anon", anon); }
+const me = () => $("user").value.trim() || anon;
 $("user").onchange = () => { store.set("uplaj.user", $("user").value.trim()); conns.forEach(c => c.reconnect()); };
 $("mode").onchange = () => { store.set("uplaj.mode", $("mode").value); stopCapture(); };
 $("cmdctrl").onchange = () => store.set("uplaj.cmdctrl", $("cmdctrl").checked);
@@ -628,6 +639,32 @@ function setActive(c, focusVideo = true){
 // Ekranda olmayan makinelerin görüntüsü durdurulur (kota harcamasın).
 const LAYOUTS = { 1:[1,1], 2:[2,1], 4:[2,2], 6:[3,2], 8:[4,2], 9:[3,3] };
 let page = 0;
+// Grid'de görünecek makineler (boş = hepsi). Sadece 1/2/4/6/8/9'lu düzende geçerli.
+const pkey = m => m.id || m.url;
+let picked = new Set(store.get("uplaj.picked", []));
+const savePicked = () => store.set("uplaj.picked", [...picked]);
+function shown(){ // grid'de sırayla gösterilecekler
+  const L = LAYOUTS[$("layout").value];
+  const sel = conns.filter(c => picked.has(pkey(c.m)));
+  return L && sel.length ? sel : conns;
+}
+function buildPick(){
+  const box = $("pickBox"); box.innerHTML = "";
+  conns.forEach(c => {
+    const l = document.createElement("label");
+    const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = picked.has(pkey(c.m));
+    cb.onchange = () => { cb.checked ? picked.add(pkey(c.m)) : picked.delete(pkey(c.m)); savePicked(); page = 0; applyLayout(); };
+    l.append(cb, document.createTextNode(c.m.name)); box.appendChild(l);
+  });
+  const f = document.createElement("div"); f.className = "pk-foot";
+  const all = document.createElement("button"); all.textContent = "Hepsi";
+  all.onclick = () => { picked.clear(); savePicked(); page = 0; buildPick(); applyLayout(); };
+  const ok = document.createElement("button"); ok.textContent = "Tamam"; ok.onclick = () => box.classList.remove("on");
+  f.append(all, ok); box.appendChild(f);
+}
+$("pick").onclick = e => { e.stopPropagation(); const b = $("pickBox"); if (!b.classList.contains("on")) buildPick(); b.classList.toggle("on"); };
+$("pickBox").onclick = e => e.stopPropagation();
+document.addEventListener("click", () => $("pickBox").classList.remove("on"));
 $("layout").value = store.get("uplaj.layout", "auto");
 function buildTabs(){
   const bar = $("tabbar"); bar.innerHTML = "";
@@ -656,7 +693,12 @@ function applyLayout(){
     $("grid").style.setProperty("--cols", cols); $("grid").style.setProperty("--rows", rows);
     per = cols * rows;
   }
-  const pages = Math.max(1, Math.ceil(conns.length / per));
+  const vis = shown();
+  // silinmiş makinelerin seçimi kalmasın
+  if (conns.length && [...picked].some(k => !conns.some(c => pkey(c.m) === k))) { picked = new Set([...picked].filter(k => conns.some(c => pkey(c.m) === k))); savePicked(); }
+  $("pick").classList.toggle("has", vis.length < conns.length);
+  $("pick").textContent = vis.length < conns.length ? `Makineler ${vis.length}/${conns.length}` : "Makineler";
+  const pages = Math.max(1, Math.ceil(vis.length / per));
   page = Math.min(page, pages - 1);
   $("pager").classList.toggle("many", pages > 1);
   $("pgText").textContent = `${page + 1}/${pages}`;
@@ -671,7 +713,8 @@ function applyLayout(){
   });
   if (solo && active) { slot.style.gridColumn = "2"; slot.style.gridRow = String(conns.indexOf(active) + 1); slot.textContent = active.m.name + " büyükte"; }
   conns.forEach((c, i) => {
-    const off = !solo && !!L && Math.floor(i / per) !== page;
+    const vi = vis.indexOf(c);
+    const off = !solo && !!L && (vi < 0 || Math.floor(vi / per) !== page);
     c.tile.classList.toggle("off", off);
     if (off && !c.off) { c.off = true; c.sendJSON({ type: "pause" }); c.closePC(); c.paused = true; }
     else if (!off && c.off) { c.off = false; if (c.paused && !idlePaused && !document.hidden) { c.paused = false; c.reconnect(); } }
@@ -679,7 +722,9 @@ function applyLayout(){
 }
 function showConn(c){ // Ctrl+Alt+n ile başka sayfadaki makineye geçince o sayfaya git
   const L = LAYOUTS[$("layout").value]; if (!L) return;
-  const np = Math.floor(conns.indexOf(c) / (L[0] * L[1]));
+  let vis = shown();
+  if (!vis.includes(c)) { picked.add(pkey(c.m)); savePicked(); vis = shown(); } // seçili değilse gride ekle
+  const np = Math.floor(vis.indexOf(c) / (L[0] * L[1]));
   if (np !== page) { page = np; applyLayout(); }
 }
 $("layout").onchange = () => { store.set("uplaj.layout", $("layout").value); page = 0; applyLayout(); };
@@ -723,6 +768,8 @@ function onTileMouseDown(c, e){
     if (!document.body.classList.contains("solo") && !document.body.classList.contains("tabs")) toggleSolo(true);
     return;
   }
+  // kontrol bu arada başkasına geçtiyse: tıklayınca geri al (ayar açıksa)
+  if (active === c && capture && !c.isOwner && $("autotake").checked) c.take();
   // seçme/başlatma tıklaması oyuna tıklama olarak gitmesin
   if (active !== c || !capture) {
     swallow = true; e.preventDefault();
