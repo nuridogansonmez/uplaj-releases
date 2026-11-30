@@ -107,6 +107,7 @@
   <span id="pickWrap"><button id="pick" title="Grid'de hangi makineler görünsün">Makineler</button><div id="pickBox"></div></span>
   <span id="pager"><button id="pgPrev">‹</button><span id="pgText"></span><button id="pgNext">›</button></span>
   <button id="solo" title="Seçili makineyi büyüt / grid'e dön">Büyüt</button>
+  <button id="lootBtn" title="Düşen eşyalar, eşya isim/değerleri ve kazanç">Kazanç</button>
   <button id="share" title="Makine listesini ortağına göndermek için kopyala / yapıştır">Liste</button>
   <button id="upd" title="İnternetteki son sürümü bütün makinelere kur (Shift+tık: exe dosyası seç)">Güncelle</button>
   <input type="file" id="updFile" accept=".exe" hidden>
@@ -118,6 +119,21 @@
 <nav id="tabbar"></nav>
 <main id="grid"></main>
 
+<dialog id="lootDlg" style="width:min(1100px,96vw);max-height:90vh;overflow:auto">
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <h3 style="margin:0;flex:1">Kazanç</h3>
+    <select id="lootDay"></select>
+    <button id="lootReload">Yenile</button>
+    <button id="lootClose">Kapat</button>
+  </div>
+  <div id="lootMsg" style="color:var(--dim);margin:6px 0"></div>
+  <div id="lootSum"></div>
+  <h4 style="margin:14px 0 4px">Gelen eşyalar</h4>
+  <div id="lootGot" style="color:var(--dim)"></div>
+  <h4 style="margin:14px 0 4px">Eşya isim ve değerleri <span style="font-weight:400;color:var(--dim)">(Noah; NPC'ye satılanın NPC fiyatı, pazarda satılanın pazar fiyatı. Herkeste ortak.)</span></h4>
+  <div style="margin-bottom:6px;color:var(--dim)"><input type="checkbox" id="lootOnlyNew" checked style="width:auto;margin:0 4px 0 0;vertical-align:middle">Sadece isimsizleri göster</div>
+  <div id="lootIcons" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px"></div>
+</dialog>
 <dialog id="dlg">
   <h3 id="dlgTitle">Makine ekle</h3>
   <label>İsim</label><input id="fName" placeholder="kvm1">
@@ -1173,6 +1189,111 @@ $("updFile").onchange = async () => {
 // İlk açılış: panel bir ajandan açıldıysa ve liste boşsa, bu makineyi önermek için pencereyi aç
 rebuild();
 if (!machines.length && location.protocol.startsWith("http") && !location.hostname.endsWith("github.io")) openDialog(null);
+</script>
+<script>
+// ---------- Kazanç: makinelerin dakikalık çanta kaydından hesap
+(() => {
+  const fmt = n => Math.round(n).toLocaleString("tr-TR");
+  let L = null; // son yüklenen veri
+  const iconURL = (src, id) => apiBase(src.m) + "/loot/icon?id=" + id + "&token=" + encodeURIComponent(src.m.token);
+  const get = (c, path) => fetch(apiBase(c.m) + path, { headers: { "X-Uplaj-Token": c.m.token } });
+  const today = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  async function load(){
+    const day = $("lootDay").value || today();
+    $("lootMsg").textContent = "Makinelerden okunuyor…";
+    const icons = {}, labels = {}, per = [], daysAll = new Set([today()]);
+    await Promise.all(conns.map(async c => {
+      try {
+        const ix = await (await get(c, "/loot/index")).json();
+        (ix.days || []).forEach(d => daysAll.add(d));
+        for (const [id, ic] of Object.entries(ix.icons || {})) if (!icons[id]) icons[id] = { ...ic, src: c };
+        for (const [id, lb] of Object.entries(ix.labels || {})) if (!labels[id] || lb.t > labels[id].t) labels[id] = lb;
+        const txt = await (await get(c, "/loot/day?d=" + day)).text();
+        const rows = txt.split("\n").filter(Boolean).map(l => { try { return JSON.parse(l); } catch (e) { return null; } }).filter(Boolean);
+        per.push({ c, rows, labels: ix.labels || {} });
+      } catch (e) { per.push({ c, rows: [], err: true }); }
+    }));
+    // eksik etiketleri diğer makinelere de yaz (herkeste aynı liste)
+    for (const p of per) {
+      if (p.err) continue;
+      const miss = {};
+      for (const [id, lb] of Object.entries(labels)) if (!p.labels[id] || p.labels[id].t < lb.t) miss[id] = lb;
+      if (Object.keys(miss).length) fetch(apiBase(p.c.m) + "/loot/labels", { method: "POST", headers: { "X-Uplaj-Token": p.c.m.token, "Content-Type": "application/json" }, body: JSON.stringify(miss) }).catch(() => {});
+    }
+    L = { day, icons, labels, per };
+    const sel = $("lootDay"), cur = sel.value || day;
+    sel.innerHTML = [...daysAll].sort().reverse().map(d => `<option>${d}</option>`).join(""); sel.value = cur;
+    render();
+  }
+  function stats(rows){
+    const price = id => (L.labels[id] && +L.labels[id].price) || 0;
+    const got = {}; let coins = 0, sales = 0, mins = 0;
+    const tot = r => { const m = {}; for (const s of r.s || []) if (s) m[s[0]] = (m[s[0]] || 0) + Math.max(1, s[1]); return m; };
+    rows.sort((a, b) => a.t - b.t);
+    for (let k = 1; k < rows.length; k++) {
+      const a = rows[k - 1], b = rows[k];
+      if (b.t - a.t > 300) continue; // arada kayıt yoksa (oyun kapalı) sayma
+      mins += (b.t - a.t) / 60;
+      const ta = tot(a), tb = tot(b);
+      let lost = 0;
+      for (const id of new Set([...Object.keys(ta), ...Object.keys(tb)])) {
+        const d = (tb[id] || 0) - (ta[id] || 0);
+        if (d > 0) got[id] = (got[id] || 0) + d; else lost -= d;
+      }
+      if (a.noah >= 0 && b.noah >= 0 && b.noah > a.noah) {
+        const d = b.noah - a.noah;
+        if (lost >= 2 && d > 100000) sales += d; else coins += d; // eşya azalıp Noah sıçradıysa: satış
+      }
+    }
+    let value = 0; for (const [id, n] of Object.entries(got)) value += n * price(id);
+    return { got, coins, sales, mins, value };
+  }
+  function render(){
+    if (!L) return;
+    const all = { got: {}, coins: 0, sales: 0, value: 0 };
+    let html = `<table style="width:100%;border-collapse:collapse"><tr style="color:var(--dim);text-align:right"><th style="text-align:left">Makine</th><th>Süre</th><th>Toplanan Noah</th><th>Eşya değeri</th><th>Toplam</th><th>Saatlik</th><th>Satış (ayrı)</th></tr>`;
+    for (const p of L.per.sort((a, b) => a.c.m.name.localeCompare(b.c.m.name, "tr", { numeric: true }))) {
+      const st = stats(p.rows);
+      for (const [id, n] of Object.entries(st.got)) all.got[id] = (all.got[id] || 0) + n;
+      all.coins += st.coins; all.sales += st.sales; all.value += st.value;
+      const total = st.coins + st.value, h = st.mins / 60;
+      html += `<tr style="text-align:right;border-top:1px solid var(--line)"><td style="text-align:left">${p.c.m.name}${p.err ? " (bağlanamadı)" : ""}</td><td>${h ? h.toFixed(1) + " sa" : "–"}</td><td>${fmt(st.coins)}</td><td>${fmt(st.value)}</td><td><b>${fmt(total)}</b></td><td>${h > 0.2 ? fmt(total / h) : "–"}</td><td>${st.sales ? fmt(st.sales) : ""}</td></tr>`;
+    }
+    html += `<tr style="text-align:right;border-top:2px solid var(--line)"><td style="text-align:left"><b>Hepsi</b></td><td></td><td>${fmt(all.coins)}</td><td>${fmt(all.value)}</td><td><b>${fmt(all.coins + all.value)}</b></td><td></td><td>${all.sales ? fmt(all.sales) : ""}</td></tr></table>`;
+    $("lootSum").innerHTML = html;
+    $("lootMsg").textContent = `${L.day} · dakikada bir kaydediliyor. Toplanan Noah = yerden alınan; NPC satışından gelen Noah "Satış" sütununda ayrı. Eşya değeri = gelen eşya × girdiğin değer.`;
+    // gelen eşyalar
+    const got = Object.entries(all.got).map(([id, n]) => ({ id, n, lb: L.labels[id], v: n * ((L.labels[id] && +L.labels[id].price) || 0) })).sort((a, b) => b.v - a.v || b.n - a.n);
+    $("lootGot").innerHTML = got.length ? got.map(g => `<span title="${g.lb ? g.lb.name : "isimsiz"}" style="display:inline-flex;align-items:center;gap:4px;margin:2px 8px 2px 0">${L.icons[g.id] ? `<img src="${iconURL(L.icons[g.id].src, g.id)}" width="28" height="28">` : ""}<b>${g.n}</b> ${g.lb ? g.lb.name : "<i>isimsiz</i>"}${g.v ? " · " + fmt(g.v) : ""}</span>`).join("") : "Henüz yok (ilk kayıttan bir dakika sonra başlar).";
+    // etiketleme
+    const onlyNew = $("lootOnlyNew").checked;
+    const ids = Object.keys(L.icons).filter(id => !onlyNew || !(L.labels[id] && L.labels[id].name)).sort((a, b) => (L.icons[b].seen || 0) - (L.icons[a].seen || 0));
+    const box = $("lootIcons"); box.innerHTML = "";
+    for (const id of ids) {
+      const lb = L.labels[id] || {};
+      const d = document.createElement("div");
+      d.style.cssText = "display:flex;gap:6px;align-items:center;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:4px";
+      d.innerHTML = `<img src="${iconURL(L.icons[id].src, id)}" width="40" height="40" style="flex:none"><input placeholder="isim" style="flex:1;min-width:0"><input placeholder="değer (Noah)" style="width:90px" inputmode="numeric">`;
+      const [nm, pr] = d.querySelectorAll("input");
+      nm.value = lb.name || ""; pr.value = lb.price ? lb.price.toLocaleString("tr-TR") : "";
+      const save = () => {
+        const label = { name: nm.value.trim(), price: +pr.value.replace(/[^\d]/g, "") || 0, t: Date.now(), by: me() };
+        L.labels[id] = label;
+        for (const c of conns) fetch(apiBase(c.m) + "/loot/labels", { method: "POST", headers: { "X-Uplaj-Token": c.m.token, "Content-Type": "application/json" }, body: JSON.stringify({ [id]: label }) }).catch(() => {});
+        renderSoon();
+      };
+      nm.onchange = save; pr.onchange = save;
+      box.appendChild(d);
+    }
+    if (!ids.length) box.innerHTML = `<div style="color:var(--dim)">${onlyNew ? "İsimsiz eşya kalmadı." : "Henüz simge yok."}</div>`;
+  }
+  let rt = null; const renderSoon = () => { clearTimeout(rt); rt = setTimeout(() => { const a = document.activeElement; if (!a || !$("lootIcons").contains(a)) render(); }, 800); };
+  $("lootBtn").onclick = () => { stopCapture(); $("lootDlg").showModal(); load(); };
+  $("lootClose").onclick = () => $("lootDlg").close();
+  $("lootReload").onclick = load;
+  $("lootDay").onchange = load;
+  $("lootOnlyNew").onchange = render;
+})();
 </script>
 </body>
 </html>
