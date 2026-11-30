@@ -50,8 +50,9 @@
   .bar .pill { display:none; }
   /* Şerit sabit: isim + ms; sadece gerçek bir sorun varsa (kırmızı) ya da kart yükleniyorsa etiket çıkar */
   .bar .p-rtt, .bar .pill.bad, .bar .p-esp.warn, .bar .p-game.on, .bar .p-bag.on { display:inline-block; }
-  .bar .p-items { display:inline-flex; gap:3px; }
-  .bar .p-items .pill { display:inline-block; }
+  .bar .name { flex:none; }
+  .bar .p-items { display:inline-flex; gap:2px; min-width:0; overflow:hidden; flex:0 1 auto; }
+  .bar .p-items .pill, .bar .p-bag.on { display:inline-block; white-space:nowrap; font-size:10.5px; padding:0 4px; line-height:16px; }
   .pill.info { color:#6cb6ff; border-color:#6cb6ff88; }
   .bar .name { font-weight:600; margin-right:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
   .bar button { padding:1px 7px; font-size:12px; background:#0b0d11; flex:none; }
@@ -554,7 +555,7 @@ class Conn {
       }
       const sp = document.createElement("span");
       sp.className = "p-it pill " + (n < 0 ? "" : n <= d.warn ? (n === 0 ? "bad" : "warn") : "");
-      sp.textContent = d.icon + " " + (n < 0 ? "?" : n);
+      sp.textContent = d.icon + (n < 0 ? "?" : n);
       sp.title = d.key + " (uyarı: " + d.warn + " ve altı)";
       box.appendChild(sp);
     }
@@ -565,12 +566,12 @@ class Conn {
       if (left <= WEIGHT_SHOW) {
         const sp = document.createElement("span");
         sp.className = "p-it pill " + (left <= WEIGHT_WARN ? "bad" : "warn");
-        sp.textContent = "⚖ " + left + " kaldı"; sp.title = "ağırlık " + g.wcur + "/" + g.wmax;
+        sp.textContent = "⚖" + left; sp.title = "ağırlık " + g.wcur + "/" + g.wmax;
         box.appendChild(sp);
       }
     }
     const pb = this.tile.querySelector(".p-bag");
-    if (bag >= 0) { pb.textContent = bag === 0 ? "🎒 DOLU" : "🎒 " + bag + " boş"; pb.className = "p-bag pill on " + (bag === 0 ? "bad" : bag <= BAG_WARN ? "warn" : ""); }
+    if (bag >= 0) { pb.textContent = bag === 0 ? "🎒DOLU" : "🎒" + bag; pb.className = "p-bag pill on " + (bag === 0 ? "bad" : bag <= BAG_WARN ? "warn" : ""); }
     else pb.className = "p-bag pill";
     const el = this.tile.querySelector(".p-game");
     if (!st) { el.className = "p-game pill"; el.textContent = ""; }
