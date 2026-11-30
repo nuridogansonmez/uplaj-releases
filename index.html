@@ -1280,10 +1280,11 @@ async function loadDropLabels(){
 }
 function renderDrops(){
   const box = $("drops"); if (!box) return;
-  const all = [];
+  const all = []; let hidden = 0;
   for (const c of conns) for (const [t, id, n] of c.drops || []) {
     const lb = DROP_LABELS[id];
     if (lb && lb.name === "(eşya değil)") continue;
+    if (lb && lb.hide) { hidden += n; continue; }
     all.push({ c, t, id, n, lb });
   }
   all.sort((a, b) => b.t - a.t);
@@ -1292,7 +1293,7 @@ function renderDrops(){
   if (!on) return;
   if (all.some(d => !d.lb)) loadDropLabels();
   const fmt = n => Math.round(n).toLocaleString("tr-TR");
-  box.querySelector(".dc").textContent = "(" + all.length + ", son 30 dk)";
+  box.querySelector(".dc").textContent = "(" + all.length + (hidden ? ", 🙈" + hidden + " gizli" : "") + ", son 30 dk)";
   box.querySelector(".dl").innerHTML = all.slice(0, 30).map(d => {
     const ago = Math.max(0, Math.round((Date.now() / 1000 - d.t) / 60));
     const v = d.lb && +d.lb.price ? " · " + fmt(d.n * d.lb.price) : "";
@@ -1389,7 +1390,10 @@ setInterval(renderDrops, 60000);
     $("lootMsg").textContent = `${L.day} · dakikada bir kaydediliyor. Toplanan Noah = yerden alınan; NPC satışından gelen Noah "Satış" sütununda ayrı. Eşya değeri = gelen eşya × girdiğin değer.`;
     // gelen eşyalar
     const got = Object.entries(all.got).filter(([id]) => !ignored(id)).map(([id, n]) => ({ id, n, lb: L.labels[id], v: n * ((L.labels[id] && +L.labels[id].price) || 0) })).sort((a, b) => b.v - a.v || b.n - a.n);
-    $("lootGot").innerHTML = got.length ? got.map(g => `<span title="${g.lb ? g.lb.name : "isimsiz"}" style="display:inline-flex;align-items:center;gap:4px;margin:2px 8px 2px 0">${L.icons[g.id] ? `<img src="${iconURL(L.icons[g.id].src, g.id)}" width="28" height="28">` : ""}<b>${g.n}</b> ${g.lb ? g.lb.name : "<i>isimsiz</i>"}${g.v ? " · " + fmt(g.v) : ""}</span>`).join("") : "Henüz yok (ilk kayıttan bir dakika sonra başlar).";
+    const gotHtml = list => list.map(g => `<span title="${g.lb ? g.lb.name : "isimsiz"}" style="display:inline-flex;align-items:center;gap:4px;margin:2px 8px 2px 0">${L.icons[g.id] ? `<img src="${iconURL(L.icons[g.id].src, g.id)}" width="28" height="28">` : ""}<b>${g.n}</b> ${g.lb ? g.lb.name : "<i>isimsiz</i>"}${g.v ? " · " + fmt(g.v) : ""}</span>`).join("");
+    const shown = got.filter(g => !(g.lb && g.lb.hide)), hid = got.filter(g => g.lb && g.lb.hide);
+    $("lootGot").innerHTML = (shown.length ? gotHtml(shown) : got.length ? "" : "Henüz yok (ilk kayıttan bir dakika sonra başlar).")
+      + (hid.length ? `<div style="opacity:.7;margin-top:4px;font-size:12px">🙈 Gizlenenler: ${gotHtml(hid)}</div>` : "");
     // etiketleme
     const onlyNew = $("lootOnlyNew").checked;
     const ids = Object.keys(L.icons).filter(id => !ignored(id) && (!onlyNew || !(L.labels[id] && L.labels[id].name))).sort((a, b) => (L.icons[b].seen || 0) - (L.icons[a].seen || 0));
@@ -1399,13 +1403,19 @@ setInterval(renderDrops, 60000);
       const d = document.createElement("div");
       d.style.cssText = "display:flex;gap:6px;align-items:center;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:4px";
       const tc = L.tips[id];
-      d.innerHTML = `<img src="${iconURL(L.icons[id].src, id)}" width="40" height="40" style="flex:none${tc ? ";cursor:zoom-in;outline:2px solid var(--acc)" : ""}" title="${tc ? "tıkla: eşya bilgi kutusu (ad, satış fiyatı)" : "bilgi kutusu yok: NPC'de imleci bu eşyanın üstüne getir"}"><input placeholder="isim" style="flex:1;min-width:0"><input placeholder="değer (Noah)" style="width:90px" inputmode="numeric"><button title="Bu bir eşya değil (yazı, pencere parçası…): listeden ve hesaptan çıkar" style="flex:none;padding:2px 6px">✕</button>`;
+      d.innerHTML = `<img src="${iconURL(L.icons[id].src, id)}" width="40" height="40" style="flex:none${tc ? ";cursor:zoom-in;outline:2px solid var(--acc)" : ""}" title="${tc ? "tıkla: eşya bilgi kutusu (ad, satış fiyatı)" : "bilgi kutusu yok: NPC'de imleci bu eşyanın üstüne getir"}"><input placeholder="isim" style="flex:1;min-width:0"><input placeholder="değer (Noah)" style="width:90px" inputmode="numeric"><button class="hide" style="flex:none;padding:2px 6px"></button><button class="notitem" title="Bu bir eşya değil (yazı, pencere parçası…): listeden ve hesaptan çıkar" style="flex:none;padding:2px 6px">✕</button>`;
       if (tc) d.querySelector("img").onclick = () => { const v = $("lootTip"); v.src = apiBase(tc.m) + "/loot/tip?id=" + id + "&token=" + encodeURIComponent(tc.m.token); v.style.display = "block"; };
       const [nm, pr] = d.querySelectorAll("input");
-      d.querySelector("button").onclick = () => { nm.value = NOT_ITEM; pr.value = ""; save(); d.remove(); };
+      d.querySelector(".notitem").onclick = () => { nm.value = NOT_ITEM; pr.value = ""; save(); d.remove(); };
+      let hide = !!lb.hide;
+      const hb = d.querySelector(".hide");
+      const showHide = () => { hb.textContent = hide ? "🙈" : "👁"; hb.title = hide ? "Gizli: listelerde görünmez, sayısı 'gizlenenler' satırında. Tıkla: göster" : "Tıkla: gizle (ör. pot) — listelerden çıkar ama kaç tane geldiği ayrıca görünür"; d.style.opacity = hide ? .55 : 1; };
+      hb.onclick = () => { hide = !hide; showHide(); save(); };
+      showHide();
       nm.value = lb.name || ""; pr.value = lb.price ? lb.price.toLocaleString("tr-TR") : "";
       const save = () => {
         const label = { name: nm.value.trim(), price: +pr.value.replace(/[^\d]/g, "") || 0, t: Date.now(), by: me() };
+        if (hide) label.hide = true;
         L.labels[id] = label;
         for (const c of conns) fetch(apiBase(c.m) + "/loot/labels", { method: "POST", headers: { "X-Uplaj-Token": c.m.token, "Content-Type": "application/json" }, body: JSON.stringify({ [id]: label }) }).catch(() => {});
         renderSoon();
