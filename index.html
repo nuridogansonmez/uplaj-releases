@@ -24,7 +24,7 @@
   body.solo .tile:not(.active) { min-height:0; }
   .slot { display:none; }
   /* Büyüt modunda sağdaki küçükler: sadece isim + ms (butonlar/ayrıntılar büyükte) */
-  body.solo .tile:not(.active) .bar .pill:not(.p-rtt):not(.p-game), body.solo .tile:not(.active) .bar button { display:none !important; }
+  body.solo .tile:not(.active) .bar .pill:not(.p-rtt):not(.p-game):not(.p-bag), body.solo .tile:not(.active) .bar button { display:none !important; }
   body.solo .tile:not(.active) .bar { cursor:pointer; }
   /* Sekmeli görünüm */
   #tabbar { display:none; gap:4px; padding:6px 8px 0; flex:none; overflow-x:auto; border-bottom:1px solid var(--line); }
@@ -49,7 +49,7 @@
   .bar { order:-1; flex:none; display:flex; gap:5px; align-items:center; flex-wrap:nowrap; overflow:hidden; padding:3px 6px; min-height:28px; background:var(--panel2); border-bottom:1px solid var(--line); }
   .bar .pill { display:none; }
   /* Şerit sabit: isim + ms; sadece gerçek bir sorun varsa (kırmızı) ya da kart yükleniyorsa etiket çıkar */
-  .bar .p-rtt, .bar .pill.bad, .bar .p-esp.warn, .bar .p-game.on { display:inline-block; }
+  .bar .p-rtt, .bar .pill.bad, .bar .p-esp.warn, .bar .p-game.on, .bar .p-bag.on { display:inline-block; }
   .pill.info { color:#6cb6ff; border-color:#6cb6ff88; }
   .bar .name { font-weight:600; margin-right:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
   .bar button { padding:1px 7px; font-size:12px; background:#0b0d11; flex:none; }
@@ -214,7 +214,9 @@ let voices = [];
 const loadVoices = () => { try { voices = speechSynthesis.getVoices(); } catch (e) {} };
 try { speechSynthesis.onvoiceschanged = loadVoices; } catch (e) {}
 loadVoices();
-const ALERT_TEXT = { dead: ["öldü", "died"], dc: ["bağlantı koptu", "disconnected"], closed: ["oyun kapandı", "game closed"] };
+const ALERT_TEXT = { dead: ["öldü", "died"], dc: ["bağlantı koptu", "disconnected"], closed: ["oyun kapandı", "game closed"],
+  bagfull: ["çantası doldu", "inventory full"], bag1: ["çantasında 1 yer kaldı", "1 slot left"], bag2: ["çantasında 2 yer kaldı", "2 slots left"], bag3: ["çantası doluyor, 3 yer kaldı", "inventory almost full, 3 slots left"] };
+const BAG_WARN = 3; // bu kadar boş göz kalınca uyar
 function say(name, kind){
   alertSound();
   try {
@@ -421,7 +423,7 @@ class Conn {
     t.className = "tile";
     t.innerHTML = `<video autoplay playsinline muted tabindex="0"></video>
       <div class="center">bağlanıyor…</div>
-      <div class="bar"><span class="name"></span><span class="p-game pill" title="oyun / launcher durumu"></span><span class="p-conn pill">…</span><span class="p-esp pill">kart</span>
+      <div class="bar"><span class="name"></span><span class="p-game pill" title="oyun / launcher durumu"></span><span class="p-bag pill" title="çantadaki boş göz (28'den)"></span><span class="p-conn pill">…</span><span class="p-esp pill">kart</span>
         <span class="p-own pill">kontrol</span><span class="p-rtt pill">– ms</span><span class="p-path pill" title="bağlantı yolu"></span><span class="p-ver pill" title="program sürümü"></span>
         <span class="sp" style="flex:1"></span><button class="b-retry" style="display:none" title="Start'a kadar dene: 'bağlanamadı' gelince launcher'ı kapatıp yeniden açar; Start gelince durur">🔄</button><button class="b-keys" title="Özel tuşlar: Alt+F4, Ctrl+Alt+Del, Görev Yöneticisi…">⌨</button><button class="b-otp" title="Bu makinedeki karakterin seed'ini kopyala ve OTP sitesini aç">OTP</button><button class="b-take">Kontrolü al</button><button class="b-edit" title="Düzenle">⚙</button></div>
       <div class="num"></div>`;
@@ -476,7 +478,7 @@ class Conn {
   closePC(){ if (this.pc) { this.pc.close(); this.pc = null; this.dc = null; } }
 
   async onJSON(s){
-    if (s.type === "hello") { this.gameSt = undefined; this.alertSt = undefined; this.ice = s.ice || []; if (!this.paused) this.startWebRTC(this.ice); }
+    if (s.type === "hello") { this.gameSt = undefined; this.alertSt = undefined; this.bagLast = undefined; this.ice = s.ice || []; if (!this.paused) this.startWebRTC(this.ice); }
     else if (s.type === "answer") { try { await this.pc.setRemoteDescription({type:"answer", sdp:s.sdp}); } catch (e) { console.warn(e); } }
     else if (s.type === "status") {
       this.status = s;
@@ -498,6 +500,15 @@ class Conn {
     if (this.alertSt !== undefined && al && al !== this.alertSt) say(this.m.name, al);
     else if (this.gameSt === "game" && st !== "game" && st !== undefined) say(this.m.name, "closed");
     this.alertSt = al;
+    // Çanta: boş göz BAG_WARN'a inince ve her azalışta (3, 2, 1, doldu) uyar
+    const bag = g && st === "game" && typeof g.bag === "number" ? g.bag : -1;
+    if (bag >= 0) {
+      if (this.bagLast !== undefined && this.bagLast >= 0 && bag < this.bagLast && bag <= BAG_WARN) say(this.m.name, bag === 0 ? "bagfull" : "bag" + bag);
+      this.bagLast = bag;
+    }
+    const pb = this.tile.querySelector(".p-bag");
+    if (bag >= 0) { pb.textContent = bag === 0 ? "🎒 DOLU" : "🎒 " + bag + " boş"; pb.className = "p-bag pill on " + (bag === 0 ? "bad" : bag <= BAG_WARN ? "warn" : ""); }
+    else pb.className = "p-bag pill";
     const el = this.tile.querySelector(".p-game");
     if (!st) { el.className = "p-game pill"; el.textContent = ""; }
     else {
