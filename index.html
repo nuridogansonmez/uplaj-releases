@@ -76,6 +76,15 @@
   #pickBox label { display:flex; gap:6px; align-items:center; padding:3px 2px; white-space:nowrap; cursor:pointer; }
   #pickBox .pk-foot { display:flex; gap:4px; margin-top:6px; }
   #alWrap { position:relative; display:inline-block; }
+  .bar .b-supply.on { background:#f5a524; color:#000; border-color:#f5a524; }
+  #drops { position:fixed; right:10px; bottom:10px; z-index:40; width:290px; max-height:45vh; overflow:auto; background:var(--panel2); border:1px solid var(--line); border-radius:8px; box-shadow:0 6px 20px #0008; font-size:12px; display:none; }
+  #drops.on { display:block; }
+  #drops .dh { display:flex; align-items:center; gap:6px; padding:4px 8px; border-bottom:1px solid var(--line); font-weight:600; cursor:pointer; position:sticky; top:0; background:var(--panel2); }
+  #drops.min .dl { display:none; }
+  #drops .dl > div { display:flex; align-items:center; gap:6px; padding:2px 8px; white-space:nowrap; }
+  #drops .dl img { width:22px; height:22px; flex:none; }
+  #drops .dl .nm { overflow:hidden; text-overflow:ellipsis; flex:1; min-width:0; }
+  #drops .dl .tm { color:var(--dim); flex:none; }
   #alBox { display:none; position:absolute; top:100%; left:0; z-index:50; margin-top:4px; background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:8px; min-width:200px; box-shadow:0 6px 20px #0008; }
   #alBox.on { display:block; }
   #alBox label { display:flex; gap:6px; align-items:center; padding:3px 2px; white-space:nowrap; cursor:pointer; }
@@ -268,7 +277,7 @@ const ITEMS = [
 const WEIGHT_SHOW = 200, WEIGHT_WARN = 100; // kalan ağırlık: panelde göster / sesli uyar
 const BAG_WARN = 3; // bu kadar boş göz kalınca uyar
 // Uyarı türlerini aç/kapat (bu tarayıcıda saklanır). Kapalı tür: ses yok, başlıkta işaret yok.
-const ALERT_KINDS = [["death", "Ölüm / DC / oyun kapandı (ses)"], ["bag", "Çanta doluyor 🎒"], ["items", "Hammer / Genie / Wolf 🔨🧞🐺"], ["weight", "Ağırlık ⚖"], ["ks", "KS şüphesi ⚠KS"]];
+const ALERT_KINDS = [["death", "Ölüm / DC / oyun kapandı (ses)"], ["bag", "Çanta doluyor 🎒"], ["items", "Hammer / Genie / Wolf 🔨🧞🐺"], ["weight", "Ağırlık ⚖"], ["ks", "KS şüphesi ⚠KS"], ["drops", "Canlı drop listesi (sağ alt)"]];
 const alertOn = k => (store.get("uplaj.alerts", {}) || {})[k] !== false;
 // "kvm5" gibi kısa adlar harf harf okunsun: "K V M 5"
 const spokenName = n => String(n).trim().replace(/^([a-z]{2,4})(\d+)$/i, (m, a, d) => a.toUpperCase().split("").join(" ") + " " + d);
@@ -480,7 +489,7 @@ class Conn {
       <div class="center">bağlanıyor…</div>
       <div class="bar"><span class="name"></span><span class="p-game pill" title="oyun / launcher durumu"></span><span class="p-bag pill" title="çantadaki boş göz (28'den)"></span><span class="p-items"></span><span class="p-conn pill">…</span><span class="p-esp pill">kart</span>
         <span class="p-own pill">kontrol</span><span class="p-rtt pill">– ms</span><span class="p-path pill" title="bağlantı yolu"></span><span class="p-ver pill" title="program sürümü"></span>
-        <span class="sp" style="flex:1"></span><button class="b-retry" style="display:none" title="Start'a kadar dene: 'bağlanamadı' gelince launcher'ı kapatıp yeniden açar; Start gelince durur">🔄</button><button class="b-keys" title="Özel tuşlar: Alt+F4, Ctrl+Alt+Del, Görev Yöneticisi…">⌨</button><button class="b-otp" title="Bu makinedeki karakterin seed'ini kopyala ve OTP sitesini aç">OTP</button><button class="b-take">Kontrolü al</button><button class="b-edit" title="Düzenle">⚙</button></div>
+        <span class="sp" style="flex:1"></span><button class="b-retry" style="display:none" title="Start'a kadar dene: 'bağlanamadı' gelince launcher'ı kapatıp yeniden açar; Start gelince durur">🔄</button><button class="b-supply" title="Tedarik: VIP'ten alma, satış, alışveriş yaparken bas. Açıkken çantadaki değişiklikler kazanç/drop sayılmaz. Bitince tekrar bas.">📦</button><button class="b-keys" title="Özel tuşlar: Alt+F4, Ctrl+Alt+Del, Görev Yöneticisi…">⌨</button><button class="b-otp" title="Bu makinedeki karakterin seed'ini kopyala ve OTP sitesini aç">OTP</button><button class="b-take">Kontrolü al</button><button class="b-edit" title="Düzenle">⚙</button></div>
       <div class="num"></div>`;
     this.tile = t; this.video = t.querySelector("video"); this.center = t.querySelector(".center");
     t.querySelector(".name").textContent = this.m.name;
@@ -495,6 +504,15 @@ class Conn {
       } catch (err) { alert(this.m.name + ": " + (err.message || err)); }
     };
     t.querySelector(".b-edit").onclick = e => { e.stopPropagation(); openDialog(this.m); };
+    t.querySelector(".b-supply").onclick = async e => {
+      e.stopPropagation();
+      const on = !(this.status.game && this.status.game.supply);
+      const b = t.querySelector(".b-supply"); b.classList.toggle("on", on);
+      try {
+        const r = await fetch(apiBase(this.m) + "/loot/supply?on=" + (on ? 1 : 0), { method: "POST", headers: { "X-Uplaj-Token": this.m.token } });
+        if (!r.ok) throw new Error(r.status === 404 ? "bu makinedeki program eski (0.7.23 gerekli)" : (await r.text()).trim());
+      } catch (err) { b.classList.toggle("on", !on); alert(this.m.name + ": " + (err.message || err)); }
+    };
     t.querySelector(".b-otp").onclick = e => { e.stopPropagation(); otpMenu(this); };
     t.querySelector(".b-keys").onclick = e => { e.stopPropagation(); keysMenu(this); };
     t.addEventListener("mousedown", e => onTileMouseDown(this, e));
@@ -601,6 +619,12 @@ class Conn {
       sp.title = ksv === "exp" ? "Son 5 dakikada gelen EXP, önceki yarım saatin yarısından az" : "Son 5 dakikada yerden toplanan Noah, önceki yarım saatin yarısından az (EXP %100)";
       box.prepend(sp);
     }
+    // tedarik modu ve canlı droplar
+    const sup = !!(g && g.supply);
+    this.tile.querySelector(".b-supply").classList.toggle("on", sup);
+    if (sup) { const sp = document.createElement("span"); sp.className = "p-it pill warn"; sp.textContent = "📦tedarik"; sp.title = "Tedarik modu açık: kazanç sayılmıyor"; box.prepend(sp); }
+    let dr = []; try { dr = g && g.drops ? JSON.parse(g.drops) : []; } catch (e) {}
+    if (JSON.stringify(dr) !== JSON.stringify(this.drops || [])) { this.drops = dr; renderDrops(); }
     const pb = this.tile.querySelector(".p-bag");
     if (bag >= 0) { pb.textContent = bag === 0 ? "🎒DOLU" : "🎒" + bag; pb.className = "p-bag pill on " + (bag === 0 ? "bad" : bag <= BAG_WARN ? "warn" : ""); }
     else pb.className = "p-bag pill";
@@ -1237,7 +1261,48 @@ $("updFile").onchange = async () => {
 rebuild();
 if (!machines.length && location.protocol.startsWith("http") && !location.hostname.endsWith("github.io")) openDialog(null);
 </script>
+<div id="drops"><div class="dh" title="tıkla: küçült / büyüt">🎁 Son düşenler <span class="dc" style="color:var(--dim);font-weight:400"></span></div><div class="dl"></div></div>
 <script>
+// ---------- Canlı drop listesi (makineler son 30 dakikada çantaya gelenleri gönderir)
+let DROP_LABELS = {}, dropLabelsAt = 0;
+async function loadDropLabels(){
+  if (Date.now() - dropLabelsAt < 120000) return;
+  dropLabelsAt = Date.now();
+  for (const c of conns) {
+    try {
+      const r = await fetch(apiBase(c.m) + "/loot/labels", { headers: { "X-Uplaj-Token": c.m.token } });
+      if (!r.ok) continue;
+      for (const [id, lb] of Object.entries(await r.json())) if (!DROP_LABELS[id] || lb.t > DROP_LABELS[id].t) DROP_LABELS[id] = lb;
+      break;
+    } catch (e) {}
+  }
+  renderDrops();
+}
+function renderDrops(){
+  const box = $("drops"); if (!box) return;
+  const all = [];
+  for (const c of conns) for (const [t, id, n] of c.drops || []) {
+    const lb = DROP_LABELS[id];
+    if (lb && lb.name === "(eşya değil)") continue;
+    all.push({ c, t, id, n, lb });
+  }
+  all.sort((a, b) => b.t - a.t);
+  const on = alertOn("drops") && all.length > 0;
+  box.classList.toggle("on", on);
+  if (!on) return;
+  if (all.some(d => !d.lb)) loadDropLabels();
+  const fmt = n => Math.round(n).toLocaleString("tr-TR");
+  box.querySelector(".dc").textContent = "(" + all.length + ", son 30 dk)";
+  box.querySelector(".dl").innerHTML = all.slice(0, 30).map(d => {
+    const ago = Math.max(0, Math.round((Date.now() / 1000 - d.t) / 60));
+    const v = d.lb && +d.lb.price ? " · " + fmt(d.n * d.lb.price) : "";
+    const nm = (d.lb ? d.lb.name : "isimsiz eşya").replace(/[<>&]/g, "");
+    return `<div><b style="flex:none">${d.c.m.name.replace(/[<>&]/g, "")}</b><img src="${apiBase(d.c.m)}/loot/icon?id=${d.id}&token=${encodeURIComponent(d.c.m.token)}"><span class="nm">+${d.n} ${nm}${v}</span><span class="tm">${ago ? ago + " dk" : "şimdi"}</span></div>`;
+  }).join("");
+}
+$("drops").querySelector(".dh").onclick = () => $("drops").classList.toggle("min");
+setInterval(renderDrops, 60000);
+
 // ---------- Kazanç: makinelerin dakikalık çanta kaydından hesap
 (() => {
   const fmt = n => Math.round(n).toLocaleString("tr-TR");
@@ -1277,17 +1342,20 @@ if (!machines.length && location.protocol.startsWith("http") && !location.hostna
   }
   function stats(rows){
     const price = id => (L.labels[id] && +L.labels[id].price) || 0;
-    const got = {}; let coins = 0, sales = 0, mins = 0, swaps = 0;
+    const got = {}; let coins = 0, sales = 0, mins = 0, swaps = 0, supply = 0;
     const tot = r => { const m = {}; for (const s of r.s || []) if (s) m[s[0]] = (m[s[0]] || 0) + Math.max(1, s[1]); return m; };
     rows.sort((a, b) => a.t - b.t);
     for (let k = 1; k < rows.length; k++) {
       const a = rows[k - 1], b = rows[k];
       if (b.t - a.t > 300) continue; // arada kayıt yoksa (oyun kapalı) sayma
+      if (a.x || b.x) { supply++; continue; } // 📦 tedarik modu: sayma
       // karakter değişimi: gözlerin çoğu bir anda farklı ya da Noah çok büyük değişti -> o dakikayı sayma
       let diff = 0;
       for (let q = 0; q < 28; q++) { const x = a.s && a.s[q], y = b.s && b.s[q]; if ((x ? x[0] : "") !== (y ? y[0] : "")) diff++; }
       if (diff >= 8 || (a.noah >= 0 && b.noah >= 0 && Math.abs(b.noah - a.noah) > 5000000 && diff >= 3)) { swaps++; continue; }
       mins += (b.t - a.t) / 60;
+      // bir dakikada 5+ göz birden değiştiyse (VIP'ten alma, toplu taşıma): eşya gelişi sayılmaz
+      if (diff >= 5) { supply++; continue; }
       // NPC satış penceresi açıkken (p=50): eşya gelişi sayılmaz, Noah artışı satıştır
       if (a.p === 50 || b.p === 50) { if (a.noah >= 0 && b.noah > a.noah) sales += b.noah - a.noah; continue; }
       const ta = tot(a), tb = tot(b);
@@ -1303,7 +1371,7 @@ if (!machines.length && location.protocol.startsWith("http") && !location.hostna
       }
     }
     let value = 0; for (const [id, n] of Object.entries(got)) value += n * price(id);
-    return { got, coins, sales, mins, value, swaps };
+    return { got, coins, sales, mins, value, swaps, supply };
   }
   function render(){
     if (!L) return;
@@ -1314,7 +1382,7 @@ if (!machines.length && location.protocol.startsWith("http") && !location.hostna
       for (const [id, n] of Object.entries(st.got)) all.got[id] = (all.got[id] || 0) + n;
       all.coins += st.coins; all.sales += st.sales; all.value += st.value;
       const total = st.coins + st.value, h = st.mins / 60;
-      html += `<tr style="text-align:right;border-top:1px solid var(--line)"><td style="text-align:left">${p.c.m.name}${p.err ? " (bağlanamadı)" : ""}${st.swaps ? ` <span title="karakter değişimi: o dakikalar sayılmadı" style="color:var(--dim)">(${st.swaps} değişim)</span>` : ""}</td><td>${h ? h.toFixed(1) + " sa" : "–"}</td><td>${fmt(st.coins)}</td><td>${fmt(st.value)}</td><td><b>${fmt(total)}</b></td><td>${h > 0.2 ? fmt(total / h) : "–"}</td><td>${st.sales ? fmt(st.sales) : ""}</td></tr>`;
+      html += `<tr style="text-align:right;border-top:1px solid var(--line)"><td style="text-align:left">${p.c.m.name}${p.err ? " (bağlanamadı)" : ""}${st.swaps ? ` <span title="karakter değişimi: o dakikalar sayılmadı" style="color:var(--dim)">(${st.swaps} değişim)</span>` : ""}${st.supply ? ` <span title="tedarik modu ya da bir anda 5+ göz değişti: o dakikalar sayılmadı" style="color:var(--dim)">(${st.supply} dk tedarik)</span>` : ""}</td><td>${h ? h.toFixed(1) + " sa" : "–"}</td><td>${fmt(st.coins)}</td><td>${fmt(st.value)}</td><td><b>${fmt(total)}</b></td><td>${h > 0.2 ? fmt(total / h) : "–"}</td><td>${st.sales ? fmt(st.sales) : ""}</td></tr>`;
     }
     html += `<tr style="text-align:right;border-top:2px solid var(--line)"><td style="text-align:left"><b>Hepsi</b></td><td></td><td>${fmt(all.coins)}</td><td>${fmt(all.value)}</td><td><b>${fmt(all.coins + all.value)}</b></td><td></td><td>${all.sales ? fmt(all.sales) : ""}</td></tr></table>`;
     $("lootSum").innerHTML = html;
