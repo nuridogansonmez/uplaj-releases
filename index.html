@@ -267,7 +267,8 @@ const ALERT_TEXT = { dead: ["öldü", "died"], dc: ["bağlantı koptu", "disconn
   test: ["ses denemesi", "sound test"],
   weight: ["ağırlık doluyor", "weight almost full"],
   ksexp: ["EXP düştü, KS olabilir", "experience dropped, possible K S"],
-  ksnoah: ["toplanan Noah düştü, KS olabilir", "loot dropped, possible K S"] };
+  ksnoah: ["toplanan Noah düştü, KS olabilir", "loot dropped, possible K S"],
+  kskill: ["kesim başı EXP düştü, KS olabilir", "experience per kill dropped, possible K S"] };
 // İzlenen eşyalar: uyarı sınırı (bu sayıya inince ve altında her azalışta uyar)
 const ITEMS = [
   { key: "hammer", icon: "🔨", warn: 4, every: true, tr: "hammer", en: "hammer" },
@@ -277,7 +278,7 @@ const ITEMS = [
 const WEIGHT_SHOW = 200, WEIGHT_WARN = 100; // kalan ağırlık: panelde göster / sesli uyar
 const BAG_WARN = 3; // bu kadar boş göz kalınca uyar
 // Uyarı türlerini aç/kapat (bu tarayıcıda saklanır). Kapalı tür: ses yok, başlıkta işaret yok.
-const ALERT_KINDS = [["death", "Ölüm / DC / oyun kapandı (ses)"], ["bag", "Çanta doluyor 🎒"], ["items", "Hammer / Genie / Wolf 🔨🧞🐺"], ["weight", "Ağırlık ⚖"], ["ks", "KS şüphesi ⚠KS"], ["drops", "Canlı drop listesi (sağ alt)"]];
+const ALERT_KINDS = [["death", "Ölüm / DC / oyun kapandı (ses)"], ["bag", "Çanta doluyor 🎒"], ["items", "Hammer / Genie / Wolf 🔨🧞🐺"], ["weight", "Ağırlık ⚖"], ["ks", "KS şüphesi ⚠KS"], ["dmg", "Ortalama vuruş ⚔ (son 5 dk)"], ["drops", "Canlı drop listesi (sağ alt)"]];
 const alertOn = k => (store.get("uplaj.alerts", {}) || {})[k] !== false;
 // "kvm5" gibi kısa adlar harf harf okunsun: "K V M 5"
 const spokenName = n => String(n).trim().replace(/^([a-z]{2,4})(\d+)$/i, (m, a, d) => a.toUpperCase().split("").join(" ") + " " + d);
@@ -616,8 +617,16 @@ class Conn {
     if (ksv) {
       const sp = document.createElement("span");
       sp.className = "p-it pill bad"; sp.textContent = "⚠KS";
-      sp.title = ksv === "exp" ? "Son 5 dakikada gelen EXP, önceki yarım saatin yarısından az" : "Son 5 dakikada yerden toplanan Noah, önceki yarım saatin yarısından az (EXP %100)";
+      sp.title = ksv === "kill" ? "Kesim başı EXP (Earned … Experience Points) son 3 dakikada önceki yarım saatin %65'inin altına düştü" + (g.kill ? " — şu an " + g.kill.toLocaleString("tr-TR") : "") : ksv === "exp" ? "Son 5 dakikada gelen EXP, önceki yarım saatin yarısından az" : "Son 5 dakikada yerden toplanan Noah, önceki yarım saatin yarısından az (EXP %100)";
       box.prepend(sp);
+    }
+    // ortalama vuruş (bilgi kutusundaki "received N damage" satırları, son 5 dk)
+    if (g && st === "game" && g.dmg > 0 && alertOn("dmg")) {
+      const sp = document.createElement("span");
+      sp.className = "p-it pill";
+      sp.textContent = "⚔" + (g.dmg >= 1000 ? (g.dmg / 1000).toFixed(1) + "k" : g.dmg);
+      sp.title = "Ortalama vuruş: " + g.dmg.toLocaleString("tr-TR") + " (son 5 dk, " + g.dmgn + " vuruş okundu)" + (g.kill ? "\nKesim başı EXP: " + g.kill.toLocaleString("tr-TR") : "");
+      box.appendChild(sp);
     }
     // tedarik modu ve canlı droplar
     const sup = !!(g && g.supply);
