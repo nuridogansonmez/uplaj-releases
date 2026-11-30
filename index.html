@@ -24,7 +24,7 @@
   body.solo .tile:not(.active) { min-height:0; }
   .slot { display:none; }
   /* Büyüt modunda sağdaki küçükler: sadece isim + ms (butonlar/ayrıntılar büyükte) */
-  body.solo .tile:not(.active) .bar .pill:not(.p-rtt):not(.p-game):not(.p-bag), body.solo .tile:not(.active) .bar button { display:none !important; }
+  body.solo .tile:not(.active) .bar .pill:not(.p-rtt):not(.p-game):not(.p-bag):not(.p-it), body.solo .tile:not(.active) .bar button { display:none !important; }
   body.solo .tile:not(.active) .bar { cursor:pointer; }
   /* Sekmeli görünüm */
   #tabbar { display:none; gap:4px; padding:6px 8px 0; flex:none; overflow-x:auto; border-bottom:1px solid var(--line); }
@@ -50,6 +50,8 @@
   .bar .pill { display:none; }
   /* Şerit sabit: isim + ms; sadece gerçek bir sorun varsa (kırmızı) ya da kart yükleniyorsa etiket çıkar */
   .bar .p-rtt, .bar .pill.bad, .bar .p-esp.warn, .bar .p-game.on, .bar .p-bag.on { display:inline-block; }
+  .bar .p-items { display:inline-flex; gap:3px; }
+  .bar .p-items .pill { display:inline-block; }
   .pill.info { color:#6cb6ff; border-color:#6cb6ff88; }
   .bar .name { font-weight:600; margin-right:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
   .bar button { padding:1px 7px; font-size:12px; background:#0b0d11; flex:none; }
@@ -219,7 +221,15 @@ try { speechSynthesis.onvoiceschanged = loadVoices; } catch (e) {}
 loadVoices();
 const ALERT_TEXT = { dead: ["öldü", "died"], dc: ["bağlantı koptu", "disconnected"], closed: ["oyun kapandı", "game closed"],
   bagfull: ["çantası doldu", "inventory full"], bag1: ["çantasında 1 yer kaldı", "inventory, 1 slot left"], bag2: ["çantasında 2 yer kaldı", "inventory, 2 slots left"], bag3: ["çantası doluyor, 3 yer kaldı", "inventory almost full, 3 slots left"],
-  test: ["ses denemesi", "sound test"] };
+  test: ["ses denemesi", "sound test"],
+  weight: ["ağırlık doluyor", "weight almost full"] };
+// İzlenen eşyalar: uyarı sınırı (bu sayıya inince ve altında her azalışta uyar)
+const ITEMS = [
+  { key: "hammer", icon: "🔨", warn: 4, every: true, tr: "hammer", en: "hammer" },
+  { key: "genie", icon: "🧞", warn: 2, every: true, tr: "genie", en: "genie" },
+  { key: "wolf", icon: "🐺", warn: 49, every: false, tr: "wolf", en: "wolf" },
+];
+const WEIGHT_SHOW = 200, WEIGHT_WARN = 100; // kalan ağırlık: panelde göster / sesli uyar
 const BAG_WARN = 3; // bu kadar boş göz kalınca uyar
 // "kvm5" gibi kısa adlar harf harf okunsun: "K V M 5"
 const spokenName = n => String(n).trim().replace(/^([a-z]{2,4})(\d+)$/i, (m, a, d) => a.toUpperCase().split("").join(" ") + " " + d);
@@ -232,7 +242,7 @@ function say(name, kind){
     const pick = re => { const vs = voices.filter(v => re.test(v.lang)); return vs.find(v => /google/i.test(v.name)) || vs.find(v => /natural|online/i.test(v.name)) || vs[0]; };
     const tr = lang === "tr" ? pick(/^tr/i) : null;
     const v = tr || pick(/^en-US/i) || pick(/^en/i);
-    const text = spokenName(name) + ", " + ALERT_TEXT[kind][tr ? 0 : 1];
+    const text = spokenName(name) + ", " + (typeof kind === "string" ? ALERT_TEXT[kind][tr ? 0 : 1] : kind[tr ? 0 : 1]);
     const mk = () => { const u = new SpeechSynthesisUtterance(text); u.lang = tr ? "tr-TR" : "en-US"; if (v) u.voice = v; u.volume = 1; u.rate = 0.95; return u; };
     setTimeout(() => { speechSynthesis.cancel(); speechSynthesis.speak(mk()); speechSynthesis.speak(mk()); }, 900);
   } catch (e) {}
@@ -429,7 +439,7 @@ class Conn {
     t.className = "tile";
     t.innerHTML = `<video autoplay playsinline muted tabindex="0"></video>
       <div class="center">bağlanıyor…</div>
-      <div class="bar"><span class="name"></span><span class="p-game pill" title="oyun / launcher durumu"></span><span class="p-bag pill" title="çantadaki boş göz (28'den)"></span><span class="p-conn pill">…</span><span class="p-esp pill">kart</span>
+      <div class="bar"><span class="name"></span><span class="p-game pill" title="oyun / launcher durumu"></span><span class="p-bag pill" title="çantadaki boş göz (28'den)"></span><span class="p-items"></span><span class="p-conn pill">…</span><span class="p-esp pill">kart</span>
         <span class="p-own pill">kontrol</span><span class="p-rtt pill">– ms</span><span class="p-path pill" title="bağlantı yolu"></span><span class="p-ver pill" title="program sürümü"></span>
         <span class="sp" style="flex:1"></span><button class="b-retry" style="display:none" title="Start'a kadar dene: 'bağlanamadı' gelince launcher'ı kapatıp yeniden açar; Start gelince durur">🔄</button><button class="b-keys" title="Özel tuşlar: Alt+F4, Ctrl+Alt+Del, Görev Yöneticisi…">⌨</button><button class="b-otp" title="Bu makinedeki karakterin seed'ini kopyala ve OTP sitesini aç">OTP</button><button class="b-take">Kontrolü al</button><button class="b-edit" title="Düzenle">⚙</button></div>
       <div class="num"></div>`;
@@ -484,7 +494,7 @@ class Conn {
   closePC(){ if (this.pc) { this.pc.close(); this.pc = null; this.dc = null; } }
 
   async onJSON(s){
-    if (s.type === "hello") { this.gameSt = undefined; this.alertSt = undefined; this.bagLast = undefined; this.ice = s.ice || []; if (!this.paused) this.startWebRTC(this.ice); }
+    if (s.type === "hello") { this.gameSt = undefined; this.alertSt = undefined; this.bagLast = undefined; this.itLast = {}; this.wLast = undefined; this.ice = s.ice || []; if (!this.paused) this.startWebRTC(this.ice); }
     else if (s.type === "answer") { try { await this.pc.setRemoteDescription({type:"answer", sdp:s.sdp}); } catch (e) { console.warn(e); } }
     else if (s.type === "status") {
       this.status = s;
@@ -511,6 +521,36 @@ class Conn {
     if (bag >= 0) {
       if (this.bagLast !== undefined && this.bagLast >= 0 && bag < this.bagLast && bag <= BAG_WARN) say(this.m.name, bag === 0 ? "bagfull" : "bag" + bag);
       this.bagLast = bag;
+    }
+    // İzlenen eşyalar ve ağırlık
+    let it = null; try { it = g && st === "game" && g.items ? JSON.parse(g.items) : null; } catch (e) {}
+    this.itLast = this.itLast || {};
+    const box = this.tile.querySelector(".p-items"); box.innerHTML = "";
+    for (const d of ITEMS) {
+      const n = it && typeof it[d.key] === "number" ? it[d.key] : undefined;
+      if (n === undefined) continue;
+      const prev = this.itLast[d.key];
+      if (n >= 0) {
+        if (prev !== undefined && prev >= 0 && n < prev && n <= d.warn && (d.every || prev > d.warn))
+          say(this.m.name, [d.tr + " " + n + " tane kaldı", d.en + ", " + n + " left"]);
+        this.itLast[d.key] = n;
+      }
+      const sp = document.createElement("span");
+      sp.className = "p-it pill " + (n < 0 ? "" : n <= d.warn ? (n === 0 ? "bad" : "warn") : "");
+      sp.textContent = d.icon + " " + (n < 0 ? "?" : n);
+      sp.title = d.key + " (uyarı: " + d.warn + " ve altı)";
+      box.appendChild(sp);
+    }
+    if (g && st === "game" && g.wmax > 0) {
+      const left = Math.round(g.wmax - g.wcur);
+      if (this.wLast !== undefined && this.wLast > WEIGHT_WARN && left <= WEIGHT_WARN) say(this.m.name, "weight");
+      this.wLast = left;
+      if (left <= WEIGHT_SHOW) {
+        const sp = document.createElement("span");
+        sp.className = "p-it pill " + (left <= WEIGHT_WARN ? "bad" : "warn");
+        sp.textContent = "⚖ " + left + " kaldı"; sp.title = "ağırlık " + g.wcur + "/" + g.wmax;
+        box.appendChild(sp);
+      }
     }
     const pb = this.tile.querySelector(".p-bag");
     if (bag >= 0) { pb.textContent = bag === 0 ? "🎒 DOLU" : "🎒 " + bag + " boş"; pb.className = "p-bag pill on " + (bag === 0 ? "bad" : bag <= BAG_WARN ? "warn" : ""); }
