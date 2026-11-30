@@ -96,6 +96,7 @@
   <span class="sp"></span>
   <select id="mode" title="Fare modu"><option value="abs">Fare: ekrandaki nokta</option><option value="rel">Fare: kilitli (kamera)</option></select>
   <label class="chk"><input type="checkbox" id="cmdctrl"> Cmd = Ctrl</label>
+  <select id="voice" title="Sesli uyarı dili (ölüm, DC, çanta)"><option value="en">Ses: İngilizce</option><option value="tr">Ses: Türkçe</option><option value="off">Ses: kapalı</option></select>
   <label class="chk" title="Açık: makineye tıklayınca kontrol direkt sende (diğer kişide olsa bile), 'Kontrolü al' butonu gizli. Kapalı: başkası kullanıyorsa 'Kontrolü al' butonuyla alınır."><input type="checkbox" id="autotake"> Tıkla = kontrol</label>
   <select id="layout" title="Ekranda kaç makine görünsün">
     <option value="auto">Düzen: otomatik</option><option value="tabs">Sekmeli (üstte sekmeler)</option><option value="1">1'li</option><option value="2">2'li</option>
@@ -168,6 +169,8 @@ $("user").onchange = () => { store.set("uplaj.user", $("user").value.trim()); co
 $("mode").onchange = () => { store.set("uplaj.mode", $("mode").value); stopCapture(); };
 $("cmdctrl").onchange = () => store.set("uplaj.cmdctrl", $("cmdctrl").checked);
 $("autotake").checked = store.get("uplaj.autotake", true);
+$("voice").value = store.get("uplaj.voice", "en");
+$("voice").onchange = () => { store.set("uplaj.voice", $("voice").value); unlockAudio(); if ($("voice").value !== "off") say(active ? active.m.name : "uplaj", "test"); };
 // Start hazır olunca kısa iki tiz "ding"
 let audioCtx = null;
 function startSound(){
@@ -215,20 +218,23 @@ const loadVoices = () => { try { voices = speechSynthesis.getVoices(); } catch (
 try { speechSynthesis.onvoiceschanged = loadVoices; } catch (e) {}
 loadVoices();
 const ALERT_TEXT = { dead: ["öldü", "died"], dc: ["bağlantı koptu", "disconnected"], closed: ["oyun kapandı", "game closed"],
-  bagfull: ["çantası doldu", "inventory full"], bag1: ["çantasında 1 yer kaldı", "1 slot left"], bag2: ["çantasında 2 yer kaldı", "2 slots left"], bag3: ["çantası doluyor, 3 yer kaldı", "inventory almost full, 3 slots left"] };
+  bagfull: ["çantası doldu", "inventory full"], bag1: ["çantasında 1 yer kaldı", "inventory, 1 slot left"], bag2: ["çantasında 2 yer kaldı", "inventory, 2 slots left"], bag3: ["çantası doluyor, 3 yer kaldı", "inventory almost full, 3 slots left"],
+  test: ["ses denemesi", "sound test"] };
 const BAG_WARN = 3; // bu kadar boş göz kalınca uyar
+// "kvm5" gibi kısa adlar harf harf okunsun: "K V M 5"
+const spokenName = n => String(n).trim().replace(/^([a-z]{2,4})(\d+)$/i, (m, a, d) => a.toUpperCase().split("").join(" ") + " " + d);
 function say(name, kind){
+  const lang = $("voice").value;
+  if (lang === "off") return;
   alertSound();
   try {
     loadVoices();
-    const tr = voices.filter(v => /^tr/i.test(v.lang));
-    const v = tr.find(v => /google/i.test(v.name)) || tr[0];
-    const en = voices.find(v => /^en/i.test(v.lang) && /google/i.test(v.name)) || voices.find(v => /^en/i.test(v.lang));
-    const nm = String(name).replace(/([a-zA-Z])(\d)/g, "$1 $2"); // "kvm6" -> "kvm 6"
-    const u = new SpeechSynthesisUtterance(v ? nm + " " + ALERT_TEXT[kind][0] : nm + " " + ALERT_TEXT[kind][1]);
-    u.lang = v ? "tr-TR" : "en-US"; if (v) u.voice = v; else if (en) u.voice = en;
-    u.volume = 1; u.rate = 0.9;
-    setTimeout(() => { speechSynthesis.speak(u); speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(u.text), { lang: u.lang, voice: u.voice, volume: 1, rate: 0.9 })); }, 900);
+    const pick = re => { const vs = voices.filter(v => re.test(v.lang)); return vs.find(v => /google/i.test(v.name)) || vs.find(v => /natural|online/i.test(v.name)) || vs[0]; };
+    const tr = lang === "tr" ? pick(/^tr/i) : null;
+    const v = tr || pick(/^en-US/i) || pick(/^en/i);
+    const text = spokenName(name) + ", " + ALERT_TEXT[kind][tr ? 0 : 1];
+    const mk = () => { const u = new SpeechSynthesisUtterance(text); u.lang = tr ? "tr-TR" : "en-US"; if (v) u.voice = v; u.volume = 1; u.rate = 0.95; return u; };
+    setTimeout(() => { speechSynthesis.cancel(); speechSynthesis.speak(mk()); speechSynthesis.speak(mk()); }, 900);
   } catch (e) {}
 }
 const GAME_LABEL = { game: ["oyunda", "info"], ready: ["Start hazır", "ok"], failed: ["bağlanamadı", "bad"], waiting: ["launcher bekliyor", "warn"], launcher: ["launcher açık", "warn"] };
