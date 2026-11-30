@@ -240,7 +240,9 @@ loadVoices();
 const ALERT_TEXT = { dead: ["öldü", "died"], dc: ["bağlantı koptu", "disconnected"], closed: ["oyun kapandı", "game closed"],
   bagfull: ["çantası doldu", "inventory full"], bag1: ["çantasında 1 yer kaldı", "inventory, 1 slot left"], bag2: ["çantasında 2 yer kaldı", "inventory, 2 slots left"], bag3: ["çantası doluyor, 3 yer kaldı", "inventory almost full, 3 slots left"],
   test: ["ses denemesi", "sound test"],
-  weight: ["ağırlık doluyor", "weight almost full"] };
+  weight: ["ağırlık doluyor", "weight almost full"],
+  ksexp: ["EXP düştü, KS olabilir", "experience dropped, possible K S"],
+  ksnoah: ["toplanan Noah düştü, KS olabilir", "loot dropped, possible K S"] };
 // İzlenen eşyalar: uyarı sınırı (bu sayıya inince ve altında her azalışta uyar)
 const ITEMS = [
   { key: "hammer", icon: "🔨", warn: 4, every: true, tr: "hammer", en: "hammer" },
@@ -512,7 +514,7 @@ class Conn {
   closePC(){ if (this.pc) { this.pc.close(); this.pc = null; this.dc = null; } }
 
   async onJSON(s){
-    if (s.type === "hello") { this.gameSt = undefined; this.alertSt = undefined; this.bagLast = undefined; this.itLast = {}; this.wLast = undefined; this.ice = s.ice || []; if (!this.paused) this.startWebRTC(this.ice); }
+    if (s.type === "hello") { this.gameSt = undefined; this.alertSt = undefined; this.bagLast = undefined; this.itLast = {}; this.wLast = undefined; this.ksLast = undefined; this.ice = s.ice || []; if (!this.paused) this.startWebRTC(this.ice); }
     else if (s.type === "answer") { try { await this.pc.setRemoteDescription({type:"answer", sdp:s.sdp}); } catch (e) { console.warn(e); } }
     else if (s.type === "status") {
       this.status = s;
@@ -569,6 +571,16 @@ class Conn {
         sp.textContent = "⚖" + left; sp.title = "ağırlık " + g.wcur + "/" + g.wmax;
         box.appendChild(sp);
       }
+    }
+    // KS şüphesi (program son 5 dk'yı önceki yarım saatle karşılaştırıyor)
+    const ksv = g && st === "game" ? (g.ks || "") : "";
+    if (ksv && this.ksLast !== undefined && this.ksLast !== ksv) say(this.m.name, "ks" + ksv);
+    this.ksLast = ksv;
+    if (ksv) {
+      const sp = document.createElement("span");
+      sp.className = "p-it pill bad"; sp.textContent = "⚠KS";
+      sp.title = ksv === "exp" ? "Son 5 dakikada gelen EXP, önceki yarım saatin yarısından az" : "Son 5 dakikada yerden toplanan Noah, önceki yarım saatin yarısından az (EXP %100)";
+      box.prepend(sp);
     }
     const pb = this.tile.querySelector(".p-bag");
     if (bag >= 0) { pb.textContent = bag === 0 ? "🎒DOLU" : "🎒" + bag; pb.className = "p-bag pill on " + (bag === 0 ? "bad" : bag <= BAG_WARN ? "warn" : ""); }
