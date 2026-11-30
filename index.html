@@ -1227,12 +1227,16 @@ if (!machines.length && location.protocol.startsWith("http") && !location.hostna
   }
   function stats(rows){
     const price = id => (L.labels[id] && +L.labels[id].price) || 0;
-    const got = {}; let coins = 0, sales = 0, mins = 0;
+    const got = {}; let coins = 0, sales = 0, mins = 0, swaps = 0;
     const tot = r => { const m = {}; for (const s of r.s || []) if (s) m[s[0]] = (m[s[0]] || 0) + Math.max(1, s[1]); return m; };
     rows.sort((a, b) => a.t - b.t);
     for (let k = 1; k < rows.length; k++) {
       const a = rows[k - 1], b = rows[k];
       if (b.t - a.t > 300) continue; // arada kayıt yoksa (oyun kapalı) sayma
+      // karakter değişimi: gözlerin çoğu bir anda farklı ya da Noah çok büyük değişti -> o dakikayı sayma
+      let diff = 0;
+      for (let q = 0; q < 28; q++) { const x = a.s && a.s[q], y = b.s && b.s[q]; if ((x ? x[0] : "") !== (y ? y[0] : "")) diff++; }
+      if (diff >= 8 || (a.noah >= 0 && b.noah >= 0 && Math.abs(b.noah - a.noah) > 5000000 && diff >= 3)) { swaps++; continue; }
       mins += (b.t - a.t) / 60;
       const ta = tot(a), tb = tot(b);
       let lost = 0;
@@ -1246,7 +1250,7 @@ if (!machines.length && location.protocol.startsWith("http") && !location.hostna
       }
     }
     let value = 0; for (const [id, n] of Object.entries(got)) value += n * price(id);
-    return { got, coins, sales, mins, value };
+    return { got, coins, sales, mins, value, swaps };
   }
   function render(){
     if (!L) return;
@@ -1257,7 +1261,7 @@ if (!machines.length && location.protocol.startsWith("http") && !location.hostna
       for (const [id, n] of Object.entries(st.got)) all.got[id] = (all.got[id] || 0) + n;
       all.coins += st.coins; all.sales += st.sales; all.value += st.value;
       const total = st.coins + st.value, h = st.mins / 60;
-      html += `<tr style="text-align:right;border-top:1px solid var(--line)"><td style="text-align:left">${p.c.m.name}${p.err ? " (bağlanamadı)" : ""}</td><td>${h ? h.toFixed(1) + " sa" : "–"}</td><td>${fmt(st.coins)}</td><td>${fmt(st.value)}</td><td><b>${fmt(total)}</b></td><td>${h > 0.2 ? fmt(total / h) : "–"}</td><td>${st.sales ? fmt(st.sales) : ""}</td></tr>`;
+      html += `<tr style="text-align:right;border-top:1px solid var(--line)"><td style="text-align:left">${p.c.m.name}${p.err ? " (bağlanamadı)" : ""}${st.swaps ? ` <span title="karakter değişimi: o dakikalar sayılmadı" style="color:var(--dim)">(${st.swaps} değişim)</span>` : ""}</td><td>${h ? h.toFixed(1) + " sa" : "–"}</td><td>${fmt(st.coins)}</td><td>${fmt(st.value)}</td><td><b>${fmt(total)}</b></td><td>${h > 0.2 ? fmt(total / h) : "–"}</td><td>${st.sales ? fmt(st.sales) : ""}</td></tr>`;
     }
     html += `<tr style="text-align:right;border-top:2px solid var(--line)"><td style="text-align:left"><b>Hepsi</b></td><td></td><td>${fmt(all.coins)}</td><td>${fmt(all.value)}</td><td><b>${fmt(all.coins + all.value)}</b></td><td></td><td>${all.sales ? fmt(all.sales) : ""}</td></tr></table>`;
     $("lootSum").innerHTML = html;
