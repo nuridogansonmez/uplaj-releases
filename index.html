@@ -173,6 +173,7 @@ let audioCtx = null;
 function startSound(){
   try {
     audioCtx = audioCtx || new AudioContext();
+    if (audioCtx.state === "suspended") audioCtx.resume();
     [880, 1320].forEach((f, i) => {
       const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = audioCtx.currentTime + i * 0.18;
       o.frequency.value = f;
@@ -185,6 +186,7 @@ function startSound(){
 function alertSound(){
   try {
     audioCtx = audioCtx || new AudioContext();
+    if (audioCtx.state === "suspended") audioCtx.resume();
     [520, 390, 520, 390].forEach((f, i) => {
       const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = audioCtx.currentTime + i * 0.2;
       o.type = "square"; o.frequency.value = f;
@@ -193,6 +195,20 @@ function alertSound(){
     });
   } catch (e) {}
 }
+// Chrome tıklanmadan ses çaldırmaz: tıklanana kadar uyarı düğmesi göster, tıklayınca sesi aç
+function unlockAudio(){
+  try { audioCtx = audioCtx || new AudioContext(); audioCtx.resume(); } catch (e) {}
+  const b = document.getElementById("soundOff"); if (b) b.remove();
+}
+addEventListener("pointerdown", unlockAudio, true);
+addEventListener("keydown", unlockAudio, true);
+addEventListener("DOMContentLoaded", () => {
+  if (navigator.userActivation && navigator.userActivation.hasBeenActive) return;
+  const b = document.createElement("button");
+  b.id = "soundOff"; b.textContent = "🔇 Sesli uyarı için tıkla";
+  b.style.cssText = "position:fixed;right:12px;bottom:12px;z-index:9998;background:#f2555a;color:#fff;border:0;border-radius:8px;padding:8px 12px;font-weight:600;cursor:pointer";
+  b.onclick = unlockAudio; document.body.appendChild(b);
+});
 // Sesler sayfa açılınca geç yüklenir; Türkçe ses (tercihen Google Türkçe) yoksa İngilizce söyle
 let voices = [];
 const loadVoices = () => { try { voices = speechSynthesis.getVoices(); } catch (e) {} };
