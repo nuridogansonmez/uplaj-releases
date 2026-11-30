@@ -1195,6 +1195,8 @@ if (!machines.length && location.protocol.startsWith("http") && !location.hostna
 // ---------- Kazanç: makinelerin dakikalık çanta kaydından hesap
 (() => {
   const fmt = n => Math.round(n).toLocaleString("tr-TR");
+  const NOT_ITEM = "(eşya değil)"; // bu isimle işaretlenenler listede ve hesapta yok
+  const ignored = id => L.labels[id] && L.labels[id].name === NOT_ITEM;
   let L = null; // son yüklenen veri
   const iconURL = (src, id) => apiBase(src.m) + "/loot/icon?id=" + id + "&token=" + encodeURIComponent(src.m.token);
   const get = (c, path) => fetch(apiBase(c.m) + path, { headers: { "X-Uplaj-Token": c.m.token } });
@@ -1246,6 +1248,7 @@ if (!machines.length && location.protocol.startsWith("http") && !location.hostna
       let lost = 0;
       for (const id of new Set([...Object.keys(ta), ...Object.keys(tb)])) {
         const d = (tb[id] || 0) - (ta[id] || 0);
+        if (ignored(id)) continue;
         if (d > 0) got[id] = (got[id] || 0) + d; else lost -= d;
       }
       if (a.noah >= 0 && b.noah >= 0 && b.noah > a.noah) {
@@ -1271,20 +1274,21 @@ if (!machines.length && location.protocol.startsWith("http") && !location.hostna
     $("lootSum").innerHTML = html;
     $("lootMsg").textContent = `${L.day} · dakikada bir kaydediliyor. Toplanan Noah = yerden alınan; NPC satışından gelen Noah "Satış" sütununda ayrı. Eşya değeri = gelen eşya × girdiğin değer.`;
     // gelen eşyalar
-    const got = Object.entries(all.got).map(([id, n]) => ({ id, n, lb: L.labels[id], v: n * ((L.labels[id] && +L.labels[id].price) || 0) })).sort((a, b) => b.v - a.v || b.n - a.n);
+    const got = Object.entries(all.got).filter(([id]) => !ignored(id)).map(([id, n]) => ({ id, n, lb: L.labels[id], v: n * ((L.labels[id] && +L.labels[id].price) || 0) })).sort((a, b) => b.v - a.v || b.n - a.n);
     $("lootGot").innerHTML = got.length ? got.map(g => `<span title="${g.lb ? g.lb.name : "isimsiz"}" style="display:inline-flex;align-items:center;gap:4px;margin:2px 8px 2px 0">${L.icons[g.id] ? `<img src="${iconURL(L.icons[g.id].src, g.id)}" width="28" height="28">` : ""}<b>${g.n}</b> ${g.lb ? g.lb.name : "<i>isimsiz</i>"}${g.v ? " · " + fmt(g.v) : ""}</span>`).join("") : "Henüz yok (ilk kayıttan bir dakika sonra başlar).";
     // etiketleme
     const onlyNew = $("lootOnlyNew").checked;
-    const ids = Object.keys(L.icons).filter(id => !onlyNew || !(L.labels[id] && L.labels[id].name)).sort((a, b) => (L.icons[b].seen || 0) - (L.icons[a].seen || 0));
+    const ids = Object.keys(L.icons).filter(id => !ignored(id) && (!onlyNew || !(L.labels[id] && L.labels[id].name))).sort((a, b) => (L.icons[b].seen || 0) - (L.icons[a].seen || 0));
     const box = $("lootIcons"); box.innerHTML = "";
     for (const id of ids) {
       const lb = L.labels[id] || {};
       const d = document.createElement("div");
       d.style.cssText = "display:flex;gap:6px;align-items:center;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:4px";
       const tc = L.tips[id];
-      d.innerHTML = `<img src="${iconURL(L.icons[id].src, id)}" width="40" height="40" style="flex:none${tc ? ";cursor:zoom-in;outline:2px solid var(--acc)" : ""}" title="${tc ? "tıkla: eşya bilgi kutusu (ad, satış fiyatı)" : "bilgi kutusu yok: NPC'de imleci bu eşyanın üstüne getir"}"><input placeholder="isim" style="flex:1;min-width:0"><input placeholder="değer (Noah)" style="width:90px" inputmode="numeric">`;
+      d.innerHTML = `<img src="${iconURL(L.icons[id].src, id)}" width="40" height="40" style="flex:none${tc ? ";cursor:zoom-in;outline:2px solid var(--acc)" : ""}" title="${tc ? "tıkla: eşya bilgi kutusu (ad, satış fiyatı)" : "bilgi kutusu yok: NPC'de imleci bu eşyanın üstüne getir"}"><input placeholder="isim" style="flex:1;min-width:0"><input placeholder="değer (Noah)" style="width:90px" inputmode="numeric"><button title="Bu bir eşya değil (yazı, pencere parçası…): listeden ve hesaptan çıkar" style="flex:none;padding:2px 6px">✕</button>`;
       if (tc) d.querySelector("img").onclick = () => { const v = $("lootTip"); v.src = apiBase(tc.m) + "/loot/tip?id=" + id + "&token=" + encodeURIComponent(tc.m.token); v.style.display = "block"; };
       const [nm, pr] = d.querySelectorAll("input");
+      d.querySelector("button").onclick = () => { nm.value = NOT_ITEM; pr.value = ""; save(); d.remove(); };
       nm.value = lb.name || ""; pr.value = lb.price ? lb.price.toLocaleString("tr-TR") : "";
       const save = () => {
         const label = { name: nm.value.trim(), price: +pr.value.replace(/[^\d]/g, "") || 0, t: Date.now(), by: me() };
