@@ -75,6 +75,21 @@
   #pickBox.on { display:block; }
   #pickBox label { display:flex; gap:6px; align-items:center; padding:3px 2px; white-space:nowrap; cursor:pointer; }
   #pickBox .pk-foot { display:flex; gap:4px; margin-top:6px; }
+  #alWrap { position:relative; display:inline-block; }
+  #alBox { display:none; position:absolute; top:100%; left:0; z-index:50; margin-top:4px; background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:8px; min-width:200px; box-shadow:0 6px 20px #0008; }
+  #alBox.on { display:block; }
+  #alBox label { display:flex; gap:6px; align-items:center; padding:3px 2px; white-space:nowrap; cursor:pointer; }
+  /* dar kutularda başlık sığsın: butonlar ve yazılar küçülür */
+  .tile { container-type:inline-size; }
+  @container (max-width:560px) {
+    .bar { gap:3px; padding:2px 4px; min-height:24px; }
+    .bar button { padding:0 4px; font-size:11px; line-height:18px; }
+    .bar .pill { font-size:10px; padding:0 4px; line-height:16px; }
+    .bar .b-take { max-width:70px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  }
+  @container (max-width:420px) {
+    .bar .b-keys, .bar .b-otp { display:none !important; }
+  }
   #pick.has { background:var(--acc); border-color:var(--acc); color:#fff; }
   #pager { display:none; gap:4px; align-items:center; color:var(--dim); }
   body.fixed:not(.solo) #pager.many { display:flex; }
@@ -100,6 +115,7 @@
   <select id="mode" title="Fare modu"><option value="abs">Fare: ekrandaki nokta</option><option value="rel">Fare: kilitli (kamera)</option></select>
   <label class="chk"><input type="checkbox" id="cmdctrl"> Cmd = Ctrl</label>
   <select id="voice" title="Sesli uyarı dili (ölüm, DC, çanta)"><option value="en">Ses: İngilizce</option><option value="tr">Ses: Türkçe</option><option value="off">Ses: kapalı</option></select>
+  <span id="alWrap"><button id="alBtn" title="Hangi uyarılar açık (ses + başlıktaki işaret)">Uyarılar</button><div id="alBox"></div></span>
   <label class="chk" title="Açık: makineye tıklayınca kontrol direkt sende (diğer kişide olsa bile), 'Kontrolü al' butonu gizli. Kapalı: başkası kullanıyorsa 'Kontrolü al' butonuyla alınır."><input type="checkbox" id="autotake"> Tıkla = kontrol</label>
   <select id="layout" title="Ekranda kaç makine görünsün">
     <option value="auto">Düzen: otomatik</option><option value="tabs">Sekmeli (üstte sekmeler)</option><option value="1">1'li</option><option value="2">2'li</option>
@@ -251,6 +267,9 @@ const ITEMS = [
 ];
 const WEIGHT_SHOW = 200, WEIGHT_WARN = 100; // kalan ağırlık: panelde göster / sesli uyar
 const BAG_WARN = 3; // bu kadar boş göz kalınca uyar
+// Uyarı türlerini aç/kapat (bu tarayıcıda saklanır). Kapalı tür: ses yok, başlıkta işaret yok.
+const ALERT_KINDS = [["death", "Ölüm / DC / oyun kapandı (ses)"], ["bag", "Çanta doluyor 🎒"], ["items", "Hammer / Genie / Wolf 🔨🧞🐺"], ["weight", "Ağırlık ⚖"], ["ks", "KS şüphesi ⚠KS"]];
+const alertOn = k => (store.get("uplaj.alerts", {}) || {})[k] !== false;
 // "kvm5" gibi kısa adlar harf harf okunsun: "K V M 5"
 const spokenName = n => String(n).trim().replace(/^([a-z]{2,4})(\d+)$/i, (m, a, d) => a.toUpperCase().split("").join(" ") + " " + d);
 function say(name, kind){
@@ -533,17 +552,17 @@ class Conn {
   showGame(g){
     const st = (g && g.state) || "";
     const al = (g && g.alert) || "";
-    if (this.alertSt !== undefined && al && al !== this.alertSt) say(this.m.name, al);
-    else if (this.gameSt === "game" && st !== "game" && st !== undefined) say(this.m.name, "closed");
+    if (this.alertSt !== undefined && al && al !== this.alertSt) { if (alertOn("death")) say(this.m.name, al); }
+    else if (this.gameSt === "game" && st !== "game" && st !== undefined) { if (alertOn("death")) say(this.m.name, "closed"); }
     this.alertSt = al;
     // Çanta: boş göz BAG_WARN'a inince ve her azalışta (3, 2, 1, doldu) uyar
-    const bag = g && st === "game" && typeof g.bag === "number" ? g.bag : -1;
+    const bag = g && st === "game" && typeof g.bag === "number" && alertOn("bag") ? g.bag : -1;
     if (bag >= 0) {
       if (this.bagLast !== undefined && this.bagLast >= 0 && bag < this.bagLast && bag <= BAG_WARN) say(this.m.name, bag === 0 ? "bagfull" : "bag" + bag);
       this.bagLast = bag;
     }
     // İzlenen eşyalar ve ağırlık
-    let it = null; try { it = g && st === "game" && g.items ? JSON.parse(g.items) : null; } catch (e) {}
+    let it = null; try { it = g && st === "game" && g.items && alertOn("items") ? JSON.parse(g.items) : null; } catch (e) {}
     this.itLast = this.itLast || {};
     const box = this.tile.querySelector(".p-items"); box.innerHTML = "";
     for (const d of ITEMS) {
@@ -561,7 +580,7 @@ class Conn {
       sp.title = d.key + " (uyarı: " + d.warn + " ve altı)";
       box.appendChild(sp);
     }
-    if (g && st === "game" && g.wmax > 0) {
+    if (g && st === "game" && g.wmax > 0 && alertOn("weight")) {
       const left = Math.round(g.wmax - g.wcur);
       if (this.wLast !== undefined && this.wLast > WEIGHT_WARN && left <= WEIGHT_WARN) say(this.m.name, "weight");
       this.wLast = left;
@@ -573,7 +592,7 @@ class Conn {
       }
     }
     // KS şüphesi (program son 5 dk'yı önceki yarım saatle karşılaştırıyor)
-    const ksv = g && st === "game" ? (g.ks || "") : "";
+    const ksv = g && st === "game" && alertOn("ks") ? (g.ks || "") : "";
     if (ksv && this.ksLast !== undefined && this.ksLast !== ksv) say(this.m.name, "ks" + ksv);
     this.ksLast = ksv;
     if (ksv) {
@@ -591,8 +610,10 @@ class Conn {
       let [txt, cls] = st === "loading" ? ["yükleniyor %" + (g.pct || 0), "warn"] : (GAME_LABEL[st] || [st, ""]);
       if (st === "game" && al) { txt = al === "dead" ? "☠ öldü" : "⚡ bağlantı koptu"; cls = "bad"; }
       if (g.retry) txt = "🔄 " + (g.tries || 0) + ". deneme · " + txt;
-      else if (g.note) { txt = g.note; cls = "bad"; }
-      el.textContent = txt; el.className = "p-game pill on " + cls;
+      else if (g.note && st !== "game") { txt = g.note; cls = "bad"; }
+      el.textContent = txt; el.title = g.note || "oyun / launcher durumu";
+      // oyundayken yer kaplamasın: sadece ölüm/DC varsa göster
+      el.className = "p-game pill " + (st === "game" && !al && !g.retry ? "" : "on ") + cls;
     }
     if (!st && g && g.note) { el.textContent = g.note; el.className = "p-game pill on bad"; }
     // ilk bağlanışta değil, Start yeni geldiğinde ses
@@ -802,6 +823,18 @@ function buildPick(){
   const ok = document.createElement("button"); ok.textContent = "Tamam"; ok.onclick = () => box.classList.remove("on");
   f.append(all, ok); box.appendChild(f);
 }
+function buildAlerts(){
+  const box = $("alBox"); box.innerHTML = "";
+  for (const [k, label] of ALERT_KINDS) {
+    const l = document.createElement("label"), cb = document.createElement("input");
+    cb.type = "checkbox"; cb.checked = alertOn(k);
+    cb.onchange = () => { const a = store.get("uplaj.alerts", {}) || {}; a[k] = cb.checked; store.set("uplaj.alerts", a); };
+    l.append(cb, " " + label); box.appendChild(l);
+  }
+}
+$("alBtn").onclick = e => { e.stopPropagation(); const b = $("alBox"); if (!b.classList.contains("on")) buildAlerts(); b.classList.toggle("on"); };
+$("alBox").onclick = e => e.stopPropagation();
+document.addEventListener("click", () => $("alBox").classList.remove("on"));
 $("pick").onclick = e => { e.stopPropagation(); const b = $("pickBox"); if (!b.classList.contains("on")) buildPick(); b.classList.toggle("on"); };
 $("pickBox").onclick = e => e.stopPropagation();
 document.addEventListener("click", () => $("pickBox").classList.remove("on"));
