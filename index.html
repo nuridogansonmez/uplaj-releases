@@ -181,6 +181,28 @@ function startSound(){
     });
   } catch (e) {}
 }
+// Öldü / DC: alçak uyarı sesi + makine adını sesli söyle
+function alertSound(){
+  try {
+    audioCtx = audioCtx || new AudioContext();
+    [520, 390, 520, 390].forEach((f, i) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = audioCtx.currentTime + i * 0.2;
+      o.type = "square"; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+      o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t + 0.19);
+    });
+  } catch (e) {}
+}
+function say(text){
+  alertSound();
+  try {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "tr-TR";
+    const v = speechSynthesis.getVoices().find(v => /^tr/i.test(v.lang)); if (v) u.voice = v;
+    setTimeout(() => speechSynthesis.speak(u), 850);
+  } catch (e) {}
+}
+const ALERT_TEXT = { dead: "öldü", dc: "bağlantı koptu" };
 const GAME_LABEL = { game: ["oyunda", "info"], ready: ["Start hazır", "ok"], failed: ["bağlanamadı", "bad"], waiting: ["launcher bekliyor", "warn"], launcher: ["launcher açık", "warn"] };
 $("autotake").onchange = () => { store.set("uplaj.autotake", $("autotake").checked); conns.forEach(c => c.updateOwner()); };
 // Makineye tıklayınca kontrolü al: ayar açıksa her zaman, kapalıysa sadece kimsede değilse
@@ -428,7 +450,7 @@ class Conn {
   closePC(){ if (this.pc) { this.pc.close(); this.pc = null; this.dc = null; } }
 
   async onJSON(s){
-    if (s.type === "hello") { this.ice = s.ice || []; if (!this.paused) this.startWebRTC(this.ice); }
+    if (s.type === "hello") { this.gameSt = undefined; this.alertSt = undefined; this.ice = s.ice || []; if (!this.paused) this.startWebRTC(this.ice); }
     else if (s.type === "answer") { try { await this.pc.setRemoteDescription({type:"answer", sdp:s.sdp}); } catch (e) { console.warn(e); } }
     else if (s.type === "status") {
       this.status = s;
@@ -446,10 +468,15 @@ class Conn {
   }
   showGame(g){
     const st = (g && g.state) || "";
+    const al = (g && g.alert) || "";
+    if (this.alertSt !== undefined && al && al !== this.alertSt) say(this.m.name + " " + ALERT_TEXT[al]);
+    else if (this.gameSt === "game" && st !== "game" && st !== undefined) say(this.m.name + " oyun kapandı");
+    this.alertSt = al;
     const el = this.tile.querySelector(".p-game");
     if (!st) { el.className = "p-game pill"; el.textContent = ""; }
     else {
       let [txt, cls] = st === "loading" ? ["yükleniyor %" + (g.pct || 0), "warn"] : (GAME_LABEL[st] || [st, ""]);
+      if (st === "game" && al) { txt = al === "dead" ? "☠ öldü" : "⚡ bağlantı koptu"; cls = "bad"; }
       if (g.retry) txt = "🔄 " + (g.tries || 0) + ". deneme · " + txt;
       else if (g.note) { txt = g.note; cls = "bad"; }
       el.textContent = txt; el.className = "p-game pill on " + cls;
