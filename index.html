@@ -82,7 +82,9 @@
   #drops .dh { display:flex; align-items:center; gap:6px; padding:4px 8px; border-bottom:1px solid var(--line); font-weight:600; cursor:pointer; position:sticky; top:0; background:var(--panel2); }
   #drops.min .dl { display:none; }
   #drops .dl > div { display:flex; align-items:center; gap:6px; padding:2px 8px; white-space:nowrap; }
-  #drops .dl img { width:22px; height:22px; flex:none; }
+  #drops { width:320px; }
+  #drops .dl img { width:40px; height:40px; flex:none; image-rendering:pixelated; border-radius:3px; transition:transform .1s; transform-origin:left center; position:relative; }
+  #drops .dl img:hover { transform:scale(2.6); z-index:5; box-shadow:0 4px 14px #000a; }
   #drops .dl .nm { overflow:hidden; text-overflow:ellipsis; flex:1; min-width:0; }
   #drops .dl .tm { color:var(--dim); flex:none; }
   #alBox { display:none; position:absolute; top:100%; left:0; z-index:50; margin-top:4px; background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:8px; min-width:200px; box-shadow:0 6px 20px #0008; }
@@ -1353,7 +1355,7 @@ function renderDrops(){
     const ago = Math.max(0, Math.round((Date.now() / 1000 - d.t) / 60));
     const v = d.lb && +d.lb.price ? " · " + fmt(d.n * d.lb.price) : "";
     const nm = (d.lb ? d.lb.name : "isimsiz eşya").replace(/[<>&]/g, "");
-    return `<div><b style="flex:none">${d.c.m.name.replace(/[<>&]/g, "")}</b><img src="${apiBase(d.c.m)}/loot/icon?id=${d.id}&token=${encodeURIComponent(d.c.m.token)}"><span class="nm">+${d.n} ${nm}${v}</span><span class="tm">${ago ? ago + " dk" : "şimdi"}</span></div>`;
+    return `<div><b style="flex:none">${d.c.m.name.replace(/[<>&]/g, "")}</b><img src="${apiBase(d.c.m)}/loot/icon?id=${d.id}&token=${encodeURIComponent(d.c.m.token)}"><span class="nm" title="${nm}">+${d.n} ${nm}${d.lb && d.lb.by === "oto" ? ' <i style="color:var(--dim)">(oto)</i>' : ""}${v}</span><span class="tm">${ago ? ago + " dk" : "şimdi"}</span></div>`;
   }).join("");
 }
 $("drops").querySelector(".dh").onclick = () => $("drops").classList.toggle("min");
