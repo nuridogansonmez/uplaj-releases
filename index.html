@@ -159,7 +159,7 @@
   <h4 style="margin:14px 0 4px">Eşya isim ve değerleri <span style="font-weight:400;color:var(--dim)">(Noah; NPC'ye satılanın NPC fiyatı, pazarda satılanın pazar fiyatı. Herkeste ortak.)</span></h4>
   <div style="margin-bottom:6px;color:var(--dim)"><input type="checkbox" id="lootOnlyNew" checked style="width:auto;margin:0 4px 0 0;vertical-align:middle">Sadece isimsizleri göster · mavi çerçeveli simgeye tıkla: oyundaki bilgi kutusu (ad + satış fiyatı) görünür</div>
   <img id="lootTip" style="display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);max-width:92vw;max-height:86vh;z-index:10;border:2px solid var(--acc);border-radius:8px;cursor:zoom-out" onclick="this.style.display='none'">
-  <div id="lootIcons" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px"></div>
+  <div id="lootIcons" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:6px"></div>
 </dialog>
 <dialog id="dlg">
   <h3 id="dlgTitle">Makine ekle</h3>
@@ -1286,24 +1286,50 @@ if (!machines.length && location.protocol.startsWith("http") && !location.hostna
 <script>
 // ---------- Canlı drop listesi (makineler son 30 dakikada çantaya gelenleri gönderir)
 let DROP_LABELS = {}, dropLabelsAt = 0;
-async function loadDropLabels(){
-  if (Date.now() - dropLabelsAt < 120000) return;
-  dropLabelsAt = Date.now();
-  for (const c of conns) {
-    try {
-      const r = await fetch(apiBase(c.m) + "/loot/labels", { headers: { "X-Uplaj-Token": c.m.token } });
-      if (!r.ok) continue;
-      for (const [id, lb] of Object.entries(await r.json())) if (!DROP_LABELS[id] || lb.t > DROP_LABELS[id].t) DROP_LABELS[id] = lb;
-      break;
-    } catch (e) {}
+// bütün makinelerin simgeleri (parmak izi) — benzer simgeye isim taşımak için
+let ICON_SIGS = {};
+const SIM_AUTO = 8, SIM_SUGGEST = 15; // kanal başına ortalama fark: bunun altı aynı eşya / öneri
+const sigDist = (a, b) => { let d = 0; for (let i = 0; i < 72; i++) d += Math.abs(a[i] - b[i]); return d / 72; };
+// nearestNamed: isimsiz simgeye en çok benzeyen isimli simge {id, d}
+function nearestNamed(id, labels, sigs){
+  const s = sigs[id]; if (!s) return null;
+  let best = null;
+  for (const [j, lb] of Object.entries(labels)) {
+    if (j === id || !lb.name || lb.name === "(eşya değil)" || !sigs[j]) continue;
+    const d = sigDist(s, sigs[j]);
+    if (!best || d < best.d) best = { id: j, d };
   }
+  return best;
+}
+// dropLabel: drop listesinde gösterilecek etiket (yoksa çok benzer isimli simgeninki)
+const simCache = {};
+function dropLabel(id){
+  const lb = DROP_LABELS[id];
+  if (lb && lb.name) return lb;
+  if (!(id in simCache)) { const n = nearestNamed(id, DROP_LABELS, ICON_SIGS); simCache[id] = n && n.d <= SIM_AUTO ? n.id : null; }
+  return simCache[id] ? DROP_LABELS[simCache[id]] : lb;
+}
+function mergeLootDB(icons, labels){
+  for (const [id, ic] of Object.entries(icons || {})) if (ic.sig) ICON_SIGS[id] = ic.sig;
+  for (const [id, lb] of Object.entries(labels || {})) if (!DROP_LABELS[id] || lb.t > DROP_LABELS[id].t) DROP_LABELS[id] = lb;
+  for (const k in simCache) delete simCache[k];
+}
+async function loadDropLabels(force){
+  if (!force && Date.now() - dropLabelsAt < 120000) return;
+  dropLabelsAt = Date.now();
+  await Promise.all(conns.map(async c => {
+    try {
+      const r = await fetch(apiBase(c.m) + "/loot/index", { headers: { "X-Uplaj-Token": c.m.token } });
+      if (r.ok) { const ix = await r.json(); mergeLootDB(ix.icons, ix.labels); }
+    } catch (e) {}
+  }));
   renderDrops();
 }
 function renderDrops(){
   const box = $("drops"); if (!box) return;
   const all = []; let hidden = 0;
   for (const c of conns) for (const [t, id, n] of c.drops || []) {
-    const lb = DROP_LABELS[id];
+    const lb = dropLabel(id);
     if (lb && lb.name === "(eşya değil)") continue;
     if (lb && lb.hide) { hidden += n; continue; }
     all.push({ c, t, id, n, lb });
@@ -1347,6 +1373,16 @@ setInterval(renderDrops, 60000);
       // gizli/takip: gruptan biri işaretliyse hepsi
       L.gflag[ids[0]] = { hide: ids.some(i => L.labels[i].hide), track: ids.some(i => L.labels[i].track) };
     }
+    // isimsiz ama isimli bir simgeye çok benzeyen (ışık/karanlık farkı) simgeler o eşya sayılır
+    const sigs = {}; for (const [id, ic] of Object.entries(L.icons)) if (ic.sig) sigs[id] = ic.sig;
+    L.near = {};
+    for (const id of Object.keys(L.icons)) {
+      if (L.labels[id] && L.labels[id].name) continue;
+      const n = nearestNamed(id, L.labels, sigs);
+      if (!n) continue;
+      L.near[id] = n;
+      if (n.d <= SIM_AUTO) L.canon[id] = L.canon[n.id] || n.id;
+    }
   }
   const C = id => (L && L.canon && L.canon[id]) || id;
   const flag = (id, f) => !!((L.gflag && L.gflag[id] && L.gflag[id][f]) || (L.labels[id] && L.labels[id][f]));
@@ -1378,6 +1414,7 @@ setInterval(renderDrops, 60000);
       if (Object.keys(miss).length) fetch(apiBase(p.c.m) + "/loot/labels", { method: "POST", headers: { "X-Uplaj-Token": p.c.m.token, "Content-Type": "application/json" }, body: JSON.stringify(miss) }).catch(() => {});
     }
     L = { day, icons, labels, per, tips };
+    mergeLootDB(icons, labels); renderDrops();
     const sel = $("lootDay"), cur = sel.value || day;
     sel.innerHTML = [...daysAll].sort().reverse().map(d => `<option>${d}</option>`).join(""); sel.value = cur;
     render();
@@ -1487,7 +1524,7 @@ setInterval(renderDrops, 60000);
       const d = document.createElement("div");
       d.style.cssText = "display:flex;gap:6px;align-items:center;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:4px";
       const tc = L.tips[id];
-      d.innerHTML = `<img src="${iconURL(L.icons[id].src, id)}" width="40" height="40" style="flex:none${tc ? ";cursor:zoom-in;outline:2px solid var(--acc)" : ""}" title="${tc ? "tıkla: eşya bilgi kutusu (ad, satış fiyatı)" : "bilgi kutusu yok: NPC'de imleci bu eşyanın üstüne getir"}"><input placeholder="isim" style="flex:1;min-width:0"><input placeholder="değer (Noah)" style="width:90px" inputmode="numeric"><button class="track" style="flex:none;padding:2px 6px"></button><button class="hide" style="flex:none;padding:2px 6px"></button><button class="notitem" title="Bu bir eşya değil (yazı, pencere parçası…): listeden ve hesaptan çıkar" style="flex:none;padding:2px 6px">✕</button>`;
+      d.innerHTML = `<img src="${iconURL(L.icons[id].src, id)}" width="40" height="40" style="flex:none${tc ? ";cursor:zoom-in;outline:2px solid var(--acc)" : ""}" title="${tc ? "tıkla: eşya bilgi kutusu (ad, satış fiyatı)" : "bilgi kutusu yok: NPC'de imleci bu eşyanın üstüne getir"}"><input placeholder="isim" style="flex:1;min-width:110px"><input placeholder="değer (Noah)" style="width:90px" inputmode="numeric"><button class="track" style="flex:none;padding:2px 6px"></button><button class="hide" style="flex:none;padding:2px 6px"></button><button class="notitem" title="Bu bir eşya değil (yazı, pencere parçası…): listeden ve hesaptan çıkar" style="flex:none;padding:2px 6px">✕</button>`;
       if (tc) d.querySelector("img").onclick = () => { const v = $("lootTip"); v.src = apiBase(tc.m) + "/loot/tip?id=" + id + "&token=" + encodeURIComponent(tc.m.token); v.style.display = "block"; };
       const [nm, pr] = d.querySelectorAll("input");
       d.querySelector(".notitem").onclick = () => { nm.value = NOT_ITEM; pr.value = ""; save(); d.remove(); };
@@ -1501,11 +1538,23 @@ setInterval(renderDrops, 60000);
       hb.onclick = () => { hide = !hide; showHide(); save(); };
       showHide();
       nm.value = lb.name || ""; pr.value = lb.price ? lb.price.toLocaleString("tr-TR") : "";
+      // isimsizse ve isimli bir simgeye benziyorsa: öneri (çok benziyorsa zaten o sayılıyor)
+      const nr = !lb.name && L.near && L.near[id];
+      if (nr && nr.d <= SIM_SUGGEST) {
+        const src = L.labels[nr.id], auto = nr.d <= SIM_AUTO;
+        nm.placeholder = "≈ " + src.name + (auto ? " (otomatik sayılıyor)" : "?");
+        const sb = document.createElement("button");
+        sb.textContent = "≈"; sb.style.cssText = "flex:none;padding:2px 6px" + (auto ? "" : ";color:var(--warn)");
+        sb.title = (auto ? "Çok benziyor, zaten '" + src.name + "' olarak sayılıyor. " : "Benziyor: '" + src.name + "' olabilir. ") + "Tıkla: bu ismi ve değeri ver";
+        sb.onclick = () => { nm.value = src.name; pr.value = src.price ? (+src.price).toLocaleString("tr-TR") : ""; save(); };
+        nm.after(sb);
+      }
       const save = () => {
         const label = { name: nm.value.trim(), price: +pr.value.replace(/[^\d]/g, "") || 0, t: Date.now(), by: me() };
         if (hide) label.hide = true;
         if (track) label.track = true;
         L.labels[id] = label;
+        mergeLootDB({}, { [id]: label }); renderDrops();
         for (const c of conns) fetch(apiBase(c.m) + "/loot/labels", { method: "POST", headers: { "X-Uplaj-Token": c.m.token, "Content-Type": "application/json" }, body: JSON.stringify({ [id]: label }) }).catch(() => {});
         renderSoon();
       };
