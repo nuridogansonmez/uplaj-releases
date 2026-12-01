@@ -278,7 +278,7 @@ const ITEMS = [
 const WEIGHT_SHOW = 200, WEIGHT_WARN = 100; // kalan ağırlık: panelde göster / sesli uyar
 const BAG_WARN = 3; // bu kadar boş göz kalınca uyar
 // Uyarı türlerini aç/kapat (bu tarayıcıda saklanır). Kapalı tür: ses yok, başlıkta işaret yok.
-const ALERT_KINDS = [["death", "Ölüm / DC / oyun kapandı (ses)"], ["bag", "Çanta doluyor 🎒"], ["items", "Hammer / Genie / Wolf 🔨🧞🐺"], ["weight", "Ağırlık ⚖"], ["ks", "KS şüphesi ⚠KS"], ["dmg", "Ortalama vuruş ⚔ (son 5 dk)"], ["drops", "Canlı drop listesi (sağ alt)"]];
+const ALERT_KINDS = [["death", "Ölüm / DC (ses)"], ["bag", "Çanta doluyor 🎒"], ["items", "Hammer / Genie / Wolf 🔨🧞🐺"], ["weight", "Ağırlık ⚖"], ["ks", "KS şüphesi ⚠KS"], ["dmg", "Ortalama vuruş ⚔ (son 5 dk)"], ["drops", "Canlı drop listesi (sağ alt)"]];
 const alertOn = k => (store.get("uplaj.alerts", {}) || {})[k] !== false;
 // "kvm5" gibi kısa adlar harf harf okunsun: "K V M 5"
 const spokenName = n => String(n).trim().replace(/^([a-z]{2,4})(\d+)$/i, (m, a, d) => a.toUpperCase().split("").join(" ") + " " + d);
@@ -572,7 +572,6 @@ class Conn {
     const st = (g && g.state) || "";
     const al = (g && g.alert) || "";
     if (this.alertSt !== undefined && al && al !== this.alertSt) { if (alertOn("death")) say(this.m.name, al); }
-    else if (this.gameSt === "game" && st !== "game" && st !== undefined) { if (alertOn("death")) say(this.m.name, "closed"); }
     this.alertSt = al;
     // Çanta: boş göz BAG_WARN'a inince ve her azalışta (3, 2, 1, doldu) uyar
     const bag = g && st === "game" && typeof g.bag === "number" && alertOn("bag") ? g.bag : -1;
