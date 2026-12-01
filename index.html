@@ -1394,7 +1394,27 @@ setInterval(renderDrops, 60000);
       html += `<tr style="text-align:right;border-top:1px solid var(--line)"><td style="text-align:left">${p.c.m.name}${p.err ? " (bağlanamadı)" : ""}${st.swaps ? ` <span title="karakter değişimi: o dakikalar sayılmadı" style="color:var(--dim)">(${st.swaps} değişim)</span>` : ""}${st.supply ? ` <span title="tedarik modu ya da bir anda 5+ göz değişti: o dakikalar sayılmadı" style="color:var(--dim)">(${st.supply} dk tedarik)</span>` : ""}</td><td>${h ? h.toFixed(1) + " sa" : "–"}</td><td>${fmt(st.coins)}</td><td>${fmt(st.value)}</td><td><b>${fmt(total)}</b></td><td>${h > 0.2 ? fmt(total / h) : "–"}</td><td>${st.sales ? fmt(st.sales) : ""}</td></tr>`;
     }
     html += `<tr style="text-align:right;border-top:2px solid var(--line)"><td style="text-align:left"><b>Hepsi</b></td><td></td><td>${fmt(all.coins)}</td><td>${fmt(all.value)}</td><td><b>${fmt(all.coins + all.value)}</b></td><td></td><td>${all.sales ? fmt(all.sales) : ""}</td></tr></table>`;
-    $("lootSum").innerHTML = html;
+    // şu an üzerlerinde: her makinenin son kaydı (Noah + değeri girilmiş eşyalar)
+    const price = id => (L.labels[id] && L.labels[id].name !== NOT_ITEM && +L.labels[id].price) || 0;
+    let nowHtml = `<table style="width:100%;border-collapse:collapse;margin-bottom:10px"><tr style="color:var(--dim);text-align:right"><th style="text-align:left">Şu an üzerlerinde</th><th>Noah</th><th>Eşya değeri</th><th>Toplam</th><th style="text-align:left;padding-left:10px">Değerli eşyalar</th></tr>`;
+    let tN = 0, tV = 0, any = false;
+    for (const p of L.per) {
+      const last = p.rows.length ? p.rows.reduce((a, b) => (b.t > a.t ? b : a)) : null;
+      if (!last) continue;
+      any = true;
+      const cnt = {};
+      for (const sl of last.s || []) if (sl) cnt[sl[0]] = (cnt[sl[0]] || 0) + Math.max(1, sl[1]);
+      let v = 0; const items = [];
+      for (const [id, n] of Object.entries(cnt)) { const pr = price(id); if (pr > 0) { v += n * pr; items.push({ id, n, v: n * pr }); } }
+      items.sort((a, b) => b.v - a.v);
+      const noah = last.noah >= 0 ? last.noah : 0;
+      tN += noah; tV += v;
+      const ago = Math.round((Date.now() / 1000 - last.t) / 60);
+      const its = items.map(i => `<span title="${(L.labels[i.id].name || "").replace(/"/g, "")}: ${i.n} × ${fmt(price(i.id))} = ${fmt(i.v)}" style="display:inline-flex;align-items:center;gap:2px;margin-right:6px">${L.icons[i.id] ? `<img src="${iconURL(L.icons[i.id].src, i.id)}" width="20" height="20">` : ""}${i.n}</span>`).join("");
+      nowHtml += `<tr style="text-align:right;border-top:1px solid var(--line)"><td style="text-align:left">${p.c.m.name} <span style="color:var(--dim)" title="son çanta kaydı">${ago <= 1 ? "şimdi" : ago + " dk önce"}</span></td><td>${last.noah >= 0 ? fmt(noah) : "?"}</td><td>${fmt(v)}</td><td><b>${fmt(noah + v)}</b></td><td style="text-align:left;padding-left:10px">${its}</td></tr>`;
+    }
+    nowHtml += `<tr style="text-align:right;border-top:2px solid var(--line)"><td style="text-align:left"><b>Hepsi</b></td><td>${fmt(tN)}</td><td>${fmt(tV)}</td><td><b>${fmt(tN + tV)}</b></td><td></td></tr></table>`;
+    $("lootSum").innerHTML = (any ? nowHtml : "") + html;
     $("lootMsg").textContent = `${L.day} · dakikada bir kaydediliyor. Toplanan Noah = yerden alınan; NPC satışından gelen Noah "Satış" sütununda ayrı. Eşya değeri = gelen eşya × girdiğin değer.`;
     // gelen eşyalar
     const got = Object.entries(all.got).filter(([id]) => !ignored(id)).map(([id, n]) => ({ id, n, lb: L.labels[id], v: n * ((L.labels[id] && +L.labels[id].price) || 0) })).sort((a, b) => b.v - a.v || b.n - a.n);
@@ -1435,6 +1455,8 @@ setInterval(renderDrops, 60000);
   }
   let rt = null; const renderSoon = () => { clearTimeout(rt); rt = setTimeout(() => { const a = document.activeElement; if (!a || !$("lootIcons").contains(a)) render(); }, 800); };
   $("lootBtn").onclick = () => { stopCapture(); $("lootDlg").showModal(); load(); };
+  // açıkken dakikada bir yenile (isim/değer yazarken değil)
+  setInterval(() => { const a = document.activeElement; if ($("lootDlg").open && !(a && $("lootIcons").contains(a))) load(); }, 60000);
   $("lootClose").onclick = () => $("lootDlg").close();
   $("lootReload").onclick = load;
   $("lootDay").onchange = load;
