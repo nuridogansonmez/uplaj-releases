@@ -1438,9 +1438,19 @@ setInterval(renderDrops, 60000);
       // NPC satış penceresi açıkken (p=50): eşya gelişi sayılmaz, Noah artışı satıştır
       if (a.p === 50 || b.p === 50) { if (a.noah >= 0 && b.noah > a.noah) sales += b.noah - a.noah; continue; }
       const ta = tot(a), tb = tot(b);
+      const dd = {};
+      for (const id of new Set([...Object.keys(ta), ...Object.keys(tb)])) dd[id] = (tb[id] || 0) - (ta[id] || 0);
+      // aynı gözde eşya değişti ve eskisi kayboldu: aynı eşya farklı göründü (yeni rare'in
+      // yanıp sönen çerçevesi gibi) — drop değil
+      for (let q = 0; q < 28; q++) {
+        const x = a.s && a.s[q], y = b.s && b.s[q];
+        if (!x || !y) continue;
+        const kp = C(x[0]), kc = C(y[0]);
+        if (kp === kc || !(dd[kp] < 0) || !(dd[kc] > 0)) continue;
+        const m = Math.min(-dd[kp], dd[kc]); dd[kp] += m; dd[kc] -= m;
+      }
       let lost = 0;
-      for (const id of new Set([...Object.keys(ta), ...Object.keys(tb)])) {
-        const d = (tb[id] || 0) - (ta[id] || 0);
+      for (const [id, d] of Object.entries(dd)) {
         if (ignored(id)) continue;
         if (d > 0) got[id] = (got[id] || 0) + d; else lost -= d;
       }
