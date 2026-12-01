@@ -1317,6 +1317,26 @@ setInterval(renderDrops, 60000);
   const fmt = n => Math.round(n).toLocaleString("tr-TR");
   const NOT_ITEM = "(eşya değil)"; // bu isimle işaretlenenler listede ve hesapta yok
   const ignored = id => L.labels[id] && L.labels[id].name === NOT_ITEM;
+  // aynı isim verilen simgeler tek eşya: hepsi bir temsilci kimliğe çevrilir
+  // (aynı eşyanın simgesi bazen farklı okunuyor; yoksa iki kez sayılır)
+  function buildCanon(){
+    const groups = {};
+    for (const [id, lb] of Object.entries(L.labels)) {
+      const n = (lb.name || "").trim().toLocaleLowerCase("tr");
+      if (!n || lb.name === NOT_ITEM) continue;
+      (groups[n] = groups[n] || []).push(id);
+    }
+    L.canon = {}; L.gflag = {};
+    for (const ids of Object.values(groups)) {
+      // temsilci: değeri girilmiş, simgesi olan ilk kimlik
+      ids.sort((a, b) => ((+L.labels[b].price > 0) - (+L.labels[a].price > 0)) || (!!L.icons[b] - !!L.icons[a]) || a.localeCompare(b));
+      for (const id of ids) L.canon[id] = ids[0];
+      // gizli/takip: gruptan biri işaretliyse hepsi
+      L.gflag[ids[0]] = { hide: ids.some(i => L.labels[i].hide), track: ids.some(i => L.labels[i].track) };
+    }
+  }
+  const C = id => (L && L.canon && L.canon[id]) || id;
+  const flag = (id, f) => !!((L.gflag && L.gflag[id] && L.gflag[id][f]) || (L.labels[id] && L.labels[id][f]));
   let L = null; // son yüklenen veri
   const iconURL = (src, id) => apiBase(src.m) + "/loot/icon?id=" + id + "&token=" + encodeURIComponent(src.m.token);
   const get = (c, path) => fetch(apiBase(c.m) + path, { headers: { "X-Uplaj-Token": c.m.token } });
@@ -1352,7 +1372,7 @@ setInterval(renderDrops, 60000);
   function stats(rows){
     const price = id => (L.labels[id] && +L.labels[id].price) || 0;
     const got = {}; let coins = 0, sales = 0, mins = 0, swaps = 0, supply = 0;
-    const tot = r => { const m = {}; for (const s of r.s || []) if (s) m[s[0]] = (m[s[0]] || 0) + Math.max(1, s[1]); return m; };
+    const tot = r => { const m = {}; for (const s of r.s || []) if (s) { const k = C(s[0]); m[k] = (m[k] || 0) + Math.max(1, s[1]); } return m; };
     rows.sort((a, b) => a.t - b.t);
     for (let k = 1; k < rows.length; k++) {
       const a = rows[k - 1], b = rows[k];
@@ -1360,7 +1380,7 @@ setInterval(renderDrops, 60000);
       if (a.x || b.x) { supply++; continue; } // 📦 tedarik modu: sayma
       // karakter değişimi: gözlerin çoğu bir anda farklı ya da Noah çok büyük değişti -> o dakikayı sayma
       let diff = 0;
-      for (let q = 0; q < 28; q++) { const x = a.s && a.s[q], y = b.s && b.s[q]; if ((x ? x[0] : "") !== (y ? y[0] : "")) diff++; }
+      for (let q = 0; q < 28; q++) { const x = a.s && a.s[q], y = b.s && b.s[q]; if ((x ? C(x[0]) : "") !== (y ? C(y[0]) : "")) diff++; }
       if (diff >= 8 || (a.noah >= 0 && b.noah >= 0 && Math.abs(b.noah - a.noah) > 5000000 && diff >= 3)) { swaps++; continue; }
       mins += (b.t - a.t) / 60;
       // bir dakikada 5+ göz birden değiştiyse (VIP'ten alma, toplu taşıma): eşya gelişi sayılmaz
@@ -1384,10 +1404,11 @@ setInterval(renderDrops, 60000);
   }
   function render(){
     if (!L) return;
+    buildCanon();
     const all = { got: {}, coins: 0, sales: 0, value: 0 };
     let html = `<table style="width:100%;border-collapse:collapse"><tr style="color:var(--dim);text-align:right"><th style="text-align:left">Makine</th><th>Süre</th><th>Toplanan Noah</th><th>Eşya değeri</th><th>Toplam</th><th>Saatlik</th><th>Satış (ayrı)</th></tr>`;
     for (const p of L.per.sort((a, b) => a.c.m.name.localeCompare(b.c.m.name, "tr", { numeric: true }))) {
-      const st = stats(p.rows);
+      const st = stats(p.rows); p.st = st;
       for (const [id, n] of Object.entries(st.got)) all.got[id] = (all.got[id] || 0) + n;
       all.coins += st.coins; all.sales += st.sales; all.value += st.value;
       const total = st.coins + st.value, h = st.mins / 60;
@@ -1403,7 +1424,7 @@ setInterval(renderDrops, 60000);
       if (!last) continue;
       any = true;
       const cnt = {};
-      for (const sl of last.s || []) if (sl) cnt[sl[0]] = (cnt[sl[0]] || 0) + Math.max(1, sl[1]);
+      for (const sl of last.s || []) if (sl) { const k = C(sl[0]); cnt[k] = (cnt[k] || 0) + Math.max(1, sl[1]); }
       let v = 0; const items = [];
       for (const [id, n] of Object.entries(cnt)) { const pr = price(id); if (pr > 0) { v += n * pr; items.push({ id, n, v: n * pr }); } }
       items.sort((a, b) => b.v - a.v);
@@ -1419,9 +1440,31 @@ setInterval(renderDrops, 60000);
     // gelen eşyalar
     const got = Object.entries(all.got).filter(([id]) => !ignored(id)).map(([id, n]) => ({ id, n, lb: L.labels[id], v: n * ((L.labels[id] && +L.labels[id].price) || 0) })).sort((a, b) => b.v - a.v || b.n - a.n);
     const gotHtml = list => list.map(g => `<span title="${g.lb ? g.lb.name : "isimsiz"}" style="display:inline-flex;align-items:center;gap:4px;margin:2px 8px 2px 0">${L.icons[g.id] ? `<img src="${iconURL(L.icons[g.id].src, g.id)}" width="28" height="28">` : ""}<b>${g.n}</b> ${g.lb ? g.lb.name : "<i>isimsiz</i>"}${g.v ? " · " + fmt(g.v) : ""}</span>`).join("");
-    const shown = got.filter(g => !(g.lb && g.lb.hide)), hid = got.filter(g => g.lb && g.lb.hide);
+    const shown = got.filter(g => !flag(g.id, "hide")), hid = got.filter(g => flag(g.id, "hide"));
     $("lootGot").innerHTML = (shown.length ? gotHtml(shown) : got.length ? "" : "Henüz yok (ilk kayıttan bir dakika sonra başlar).")
       + (hid.length ? `<div style="opacity:.7;margin-top:4px;font-size:12px">🙈 Gizlenenler: ${gotHtml(hid)}</div>` : "");
+    // ⭐ takip edilen eşyalar: makine makine kaç tane düştü, şu an kaç tane var
+    const tracked = [...new Set(Object.keys(L.labels).map(C))].filter(id => flag(id, "track") && !ignored(id));
+    let th = "";
+    if (tracked.length) {
+      const ms = L.per.filter(p => p.st);
+      const onHand = {};
+      for (const p of ms) {
+        const last = p.rows.length ? p.rows.reduce((a, b) => (b.t > a.t ? b : a)) : null;
+        for (const sl of (last && last.s) || []) if (sl) { const k = C(sl[0]); (onHand[k] = onHand[k] || {})[p.c.m.name] = ((onHand[k] || {})[p.c.m.name] || 0) + Math.max(1, sl[1]); }
+      }
+      th = `<table style="width:100%;border-collapse:collapse;margin-top:8px"><tr style="color:var(--dim);text-align:right"><th style="text-align:left">⭐ Takip edilenler</th><th style="text-align:left;padding-left:8px">Düşen (makine: adet)</th><th>Toplam düşen</th><th>Şu an üzerlerinde</th></tr>`;
+      for (const id of tracked) {
+        const per = ms.map(p => [p.c.m.name, p.st.got[id] || 0]).filter(x => x[1] > 0);
+        const sum = per.reduce((a, x) => a + x[1], 0);
+        const oh = Object.values(onHand[id] || {}).reduce((a, x) => a + x, 0);
+        const ohTitle = Object.entries(onHand[id] || {}).map(([m, n]) => m + ": " + n).join(", ");
+        const nm = ((L.labels[id] && L.labels[id].name) || "isimsiz").replace(/[<>&]/g, "");
+        th += `<tr style="text-align:right;border-top:1px solid var(--line)"><td style="text-align:left;white-space:nowrap">${L.icons[id] ? `<img src="${iconURL(L.icons[id].src, id)}" width="22" height="22" style="vertical-align:middle"> ` : ""}${nm}</td><td style="text-align:left;padding-left:8px">${per.map(x => x[0] + ": " + x[1]).join(", ") || "–"}</td><td><b>${sum}</b></td><td title="${ohTitle}">${oh}</td></tr>`;
+      }
+      th += `</table>`;
+    }
+    $("lootGot").innerHTML += th;
     // etiketleme
     const onlyNew = $("lootOnlyNew").checked;
     const ids = Object.keys(L.icons).filter(id => !ignored(id) && (!onlyNew || !(L.labels[id] && L.labels[id].name))).sort((a, b) => (L.icons[b].seen || 0) - (L.icons[a].seen || 0));
@@ -1431,11 +1474,15 @@ setInterval(renderDrops, 60000);
       const d = document.createElement("div");
       d.style.cssText = "display:flex;gap:6px;align-items:center;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:4px";
       const tc = L.tips[id];
-      d.innerHTML = `<img src="${iconURL(L.icons[id].src, id)}" width="40" height="40" style="flex:none${tc ? ";cursor:zoom-in;outline:2px solid var(--acc)" : ""}" title="${tc ? "tıkla: eşya bilgi kutusu (ad, satış fiyatı)" : "bilgi kutusu yok: NPC'de imleci bu eşyanın üstüne getir"}"><input placeholder="isim" style="flex:1;min-width:0"><input placeholder="değer (Noah)" style="width:90px" inputmode="numeric"><button class="hide" style="flex:none;padding:2px 6px"></button><button class="notitem" title="Bu bir eşya değil (yazı, pencere parçası…): listeden ve hesaptan çıkar" style="flex:none;padding:2px 6px">✕</button>`;
+      d.innerHTML = `<img src="${iconURL(L.icons[id].src, id)}" width="40" height="40" style="flex:none${tc ? ";cursor:zoom-in;outline:2px solid var(--acc)" : ""}" title="${tc ? "tıkla: eşya bilgi kutusu (ad, satış fiyatı)" : "bilgi kutusu yok: NPC'de imleci bu eşyanın üstüne getir"}"><input placeholder="isim" style="flex:1;min-width:0"><input placeholder="değer (Noah)" style="width:90px" inputmode="numeric"><button class="track" style="flex:none;padding:2px 6px"></button><button class="hide" style="flex:none;padding:2px 6px"></button><button class="notitem" title="Bu bir eşya değil (yazı, pencere parçası…): listeden ve hesaptan çıkar" style="flex:none;padding:2px 6px">✕</button>`;
       if (tc) d.querySelector("img").onclick = () => { const v = $("lootTip"); v.src = apiBase(tc.m) + "/loot/tip?id=" + id + "&token=" + encodeURIComponent(tc.m.token); v.style.display = "block"; };
       const [nm, pr] = d.querySelectorAll("input");
       d.querySelector(".notitem").onclick = () => { nm.value = NOT_ITEM; pr.value = ""; save(); d.remove(); };
-      let hide = !!lb.hide;
+      let hide = !!lb.hide, track = !!lb.track;
+      const tb = d.querySelector(".track");
+      const showTrack = () => { tb.textContent = track ? "⭐" : "☆"; tb.title = track ? "Takip ediliyor: Kazanç'ta '⭐ Takip edilenler' tablosunda kaç tane düştüğü ve üzerlerinde kaç tane olduğu görünür. Tıkla: bırak" : "Tıkla: bu eşyayı özellikle say (⭐ Takip edilenler tablosu)"; };
+      tb.onclick = () => { track = !track; showTrack(); save(); };
+      showTrack();
       const hb = d.querySelector(".hide");
       const showHide = () => { hb.textContent = hide ? "🙈" : "👁"; hb.title = hide ? "Gizli: listelerde görünmez, sayısı 'gizlenenler' satırında. Tıkla: göster" : "Tıkla: gizle (ör. pot) — listelerden çıkar ama kaç tane geldiği ayrıca görünür"; d.style.opacity = hide ? .55 : 1; };
       hb.onclick = () => { hide = !hide; showHide(); save(); };
@@ -1444,6 +1491,7 @@ setInterval(renderDrops, 60000);
       const save = () => {
         const label = { name: nm.value.trim(), price: +pr.value.replace(/[^\d]/g, "") || 0, t: Date.now(), by: me() };
         if (hide) label.hide = true;
+        if (track) label.track = true;
         L.labels[id] = label;
         for (const c of conns) fetch(apiBase(c.m) + "/loot/labels", { method: "POST", headers: { "X-Uplaj-Token": c.m.token, "Content-Type": "application/json" }, body: JSON.stringify({ [id]: label }) }).catch(() => {});
         renderSoon();
