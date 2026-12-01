@@ -577,6 +577,13 @@ class Conn {
     const al = (g && g.alert) || "";
     if (this.alertSt !== undefined && al && al !== this.alertSt) { if (alertOn("death")) say(this.m.name, al); }
     this.alertSt = al;
+    // DC çoğu zaman oyunu kapatıyor (ölüm/DC penceresi hiç görünmüyor): oyundayken
+    // kapandıysa ve 15 sn içinde geri gelmediyse DC olarak söyle
+    if (g && this.gameSt === "game" && st !== "game" && !["loading", "ready", "waiting", "launcher"].includes(st)) {
+      clearTimeout(this.dcTimer);
+      this.dcTimer = setTimeout(() => { if (this.gameSt !== "game" && alertOn("death")) say(this.m.name, "dc"); }, 15000);
+    }
+    if (g) this.gameSt = st;
     // Çanta: boş göz BAG_WARN'a inince ve her azalışta (3, 2, 1, doldu) uyar
     const bag = g && st === "game" && typeof g.bag === "number" && alertOn("bag") ? g.bag : -1;
     if (bag >= 0) {
