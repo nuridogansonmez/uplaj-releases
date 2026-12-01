@@ -278,7 +278,7 @@ const ITEMS = [
 const WEIGHT_SHOW = 200, WEIGHT_WARN = 100; // kalan ağırlık: panelde göster / sesli uyar
 const BAG_WARN = 3; // bu kadar boş göz kalınca uyar
 // Uyarı türlerini aç/kapat (bu tarayıcıda saklanır). Kapalı tür: ses yok, başlıkta işaret yok.
-const ALERT_KINDS = [["death", "Ölüm / DC (ses)"], ["bag", "Çanta doluyor 🎒"], ["items", "Hammer / Genie / Wolf 🔨🧞🐺"], ["weight", "Ağırlık ⚖"], ["ks", "KS şüphesi ⚠KS"], ["dmg", "Ortalama vuruş ⚔ (son 5 dk)"], ["drops", "Canlı drop listesi (sağ alt)"]];
+const ALERT_KINDS = [["death", "Ölüm / DC (ses)"], ["bag", "Çanta doluyor 🎒"], ["items", "Hammer / Genie / Wolf 🔨🧞🐺"], ["weight", "Ağırlık ⚖"], ["ks", "KS şüphesi ⚠KS"], ["dmg", "Ortalama vuruş ⚔ (son 5 dk)"], ["drops", "Canlı drop listesi (sağ alt)"], ["coin", "Coin / saat 💰 (Item sekmesi)"]];
 const alertOn = k => (store.get("uplaj.alerts", {}) || {})[k] !== false;
 // makineye özel KS kapatma (ör. laptop: yanlış uyarı veriyor). Varsayılan: laptop kapalı.
 const ksOff = name => { const m = store.get("uplaj.ksOff", null); return m ? !!m[name] : /laptop/i.test(name); };
@@ -627,6 +627,14 @@ class Conn {
       sp.className = "p-it pill";
       sp.textContent = "⚔" + (g.dmg >= 1000 ? (g.dmg / 1000).toFixed(1) + "k" : g.dmg);
       sp.title = "Ortalama vuruş: " + g.dmg.toLocaleString("tr-TR") + " (son 5 dk, " + g.dmgn + " vuruş okundu)" + (g.kill ? "\nKesim başı EXP: " + g.kill.toLocaleString("tr-TR") : "");
+      box.appendChild(sp);
+    }
+    // yerden toplanan coin, son 60 dk (Item sekmesindeki "Picked up N Coins.")
+    if (g && st === "game" && g.coin > 0 && alertOn("coin")) {
+      const sp = document.createElement("span");
+      sp.className = "p-it pill";
+      sp.textContent = "💰" + (g.coin >= 1e6 ? (g.coin / 1e6).toFixed(1) + "M" : Math.round(g.coin / 1000) + "k");
+      sp.title = "Son 60 dakikada yerden toplanan coin: " + g.coin.toLocaleString("tr-TR");
       box.appendChild(sp);
     }
     // tedarik modu ve canlı droplar
