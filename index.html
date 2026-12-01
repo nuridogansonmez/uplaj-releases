@@ -280,6 +280,8 @@ const BAG_WARN = 3; // bu kadar boş göz kalınca uyar
 // Uyarı türlerini aç/kapat (bu tarayıcıda saklanır). Kapalı tür: ses yok, başlıkta işaret yok.
 const ALERT_KINDS = [["death", "Ölüm / DC (ses)"], ["bag", "Çanta doluyor 🎒"], ["items", "Hammer / Genie / Wolf 🔨🧞🐺"], ["weight", "Ağırlık ⚖"], ["ks", "KS şüphesi ⚠KS"], ["dmg", "Ortalama vuruş ⚔ (son 5 dk)"], ["drops", "Canlı drop listesi (sağ alt)"]];
 const alertOn = k => (store.get("uplaj.alerts", {}) || {})[k] !== false;
+// makineye özel KS kapatma (ör. laptop: yanlış uyarı veriyor). Varsayılan: laptop kapalı.
+const ksOff = name => { const m = store.get("uplaj.ksOff", null); return m ? !!m[name] : /laptop/i.test(name); };
 // "kvm5" gibi kısa adlar harf harf okunsun: "K V M 5"
 const spokenName = n => String(n).trim().replace(/^([a-z]{2,4})(\d+)$/i, (m, a, d) => a.toUpperCase().split("").join(" ") + " " + d);
 function say(name, kind){
@@ -610,7 +612,7 @@ class Conn {
       }
     }
     // KS şüphesi (program son 5 dk'yı önceki yarım saatle karşılaştırıyor)
-    const ksv = g && st === "game" && alertOn("ks") ? (g.ks || "") : "";
+    const ksv = g && st === "game" && alertOn("ks") && !ksOff(this.m.name) ? (g.ks || "") : "";
     if (ksv && this.ksLast !== undefined && this.ksLast !== ksv) say(this.m.name, "ks" + ksv);
     this.ksLast = ksv;
     if (ksv) {
@@ -862,6 +864,17 @@ function buildAlerts(){
     cb.type = "checkbox"; cb.checked = alertOn(k);
     cb.onchange = () => { const a = store.get("uplaj.alerts", {}) || {}; a[k] = cb.checked; store.set("uplaj.alerts", a); };
     l.append(cb, " " + label); box.appendChild(l);
+  }
+  // KS uyarısı hangi makinelerde açık
+  const h = document.createElement("div"); h.textContent = "KS uyarısı açık makineler:"; h.style.cssText = "margin-top:6px;color:var(--dim)"; box.appendChild(h);
+  for (const m of machines) {
+    const l = document.createElement("label"), cb = document.createElement("input");
+    cb.type = "checkbox"; cb.checked = !ksOff(m.name);
+    cb.onchange = () => {
+      const cur = store.get("uplaj.ksOff", null) || Object.fromEntries(machines.filter(x => ksOff(x.name)).map(x => [x.name, true]));
+      cur[m.name] = !cb.checked; store.set("uplaj.ksOff", cur);
+    };
+    l.append(cb, " " + m.name); box.appendChild(l);
   }
 }
 $("alBtn").onclick = e => { e.stopPropagation(); const b = $("alBox"); if (!b.classList.contains("on")) buildAlerts(); b.classList.toggle("on"); };
