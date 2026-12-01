@@ -1499,7 +1499,8 @@ setInterval(renderDrops, 60000);
     $("lootGot").innerHTML = (shown.length ? gotHtml(shown) : got.length ? "" : "Henüz yok (ilk kayıttan bir dakika sonra başlar).")
       + (hid.length ? `<div style="opacity:.7;margin-top:4px;font-size:12px">🙈 Gizlenenler: ${gotHtml(hid)}</div>` : "");
     // ⭐ takip edilen eşyalar: makine makine kaç tane düştü, şu an kaç tane var
-    const tracked = [...new Set(Object.keys(L.labels).map(C))].filter(id => flag(id, "track") && !ignored(id));
+    const tracked = [...new Set(Object.keys(L.labels).map(C))].filter(id => flag(id, "track") && !ignored(id))
+      .sort((a, b) => (L.labels[a].name || "").localeCompare(L.labels[b].name || "", "tr"));
     let th = "";
     if (tracked.length) {
       const ms = L.per.filter(p => p.st);
@@ -1508,18 +1509,38 @@ setInterval(renderDrops, 60000);
         const last = p.rows.length ? p.rows.reduce((a, b) => (b.t > a.t ? b : a)) : null;
         for (const sl of (last && last.s) || []) if (sl) { const k = C(sl[0]); (onHand[k] = onHand[k] || {})[p.c.m.name] = ((onHand[k] || {})[p.c.m.name] || 0) + Math.max(1, sl[1]); }
       }
-      th = `<table style="width:100%;border-collapse:collapse;margin-top:8px"><tr style="color:var(--dim);text-align:right"><th style="text-align:left">⭐ Takip edilenler</th><th style="text-align:left;padding-left:8px">Düşen (makine: adet)</th><th>Toplam düşen</th><th>Şu an üzerlerinde</th></tr>`;
+      th = `<table id="trkTable" style="width:100%;border-collapse:collapse;margin-top:8px"><tr style="color:var(--dim);text-align:right"><th style="text-align:left" title="İsmi değiştirirsen bu eşyanın bütün simgeleri yeniden adlanır. Başka bir eşyanın ismini yazarsan ikisi birleşir.">⭐ Takip edilenler (isim / değer düzenlenebilir)</th><th style="text-align:left;padding-left:8px">Düşen (makine: adet)</th><th>Toplam düşen</th><th>Şu an üzerlerinde</th></tr>`;
       for (const id of tracked) {
         const per = ms.map(p => [p.c.m.name, p.st.got[id] || 0]).filter(x => x[1] > 0);
         const sum = per.reduce((a, x) => a + x[1], 0);
         const oh = Object.values(onHand[id] || {}).reduce((a, x) => a + x, 0);
         const ohTitle = Object.entries(onHand[id] || {}).map(([m, n]) => m + ": " + n).join(", ");
         const nm = ((L.labels[id] && L.labels[id].name) || "isimsiz").replace(/[<>&]/g, "");
-        th += `<tr style="text-align:right;border-top:1px solid var(--line)"><td style="text-align:left;white-space:nowrap">${L.icons[id] ? `<img src="${iconURL(L.icons[id].src, id)}" width="22" height="22" style="vertical-align:middle"> ` : ""}${nm}</td><td style="text-align:left;padding-left:8px">${per.map(x => x[0] + ": " + x[1]).join(", ") || "–"}</td><td><b>${sum}</b></td><td title="${ohTitle}">${oh}</td></tr>`;
+        const members = Object.keys(L.labels).filter(i => C(i) === id && L.labels[i].name);
+        const prices = [...new Set(members.map(i => +L.labels[i].price || 0))];
+        const pr0 = Math.max(0, ...prices);
+        th += `<tr style="text-align:right;border-top:1px solid var(--line)"><td style="text-align:left;white-space:nowrap">${L.icons[id] ? `<img src="${iconURL(L.icons[id].src, id)}" width="22" height="22" style="vertical-align:middle"> ` : ""}<input class="trkName" data-id="${id}" value="${nm.replace(/"/g, "&quot;")}" style="width:150px"> <input class="trkPrice" data-id="${id}" value="${pr0 ? pr0.toLocaleString("tr-TR") : ""}" placeholder="değer" style="width:90px${prices.length > 1 ? ";border-color:var(--warn)" : ""}" inputmode="numeric" title="${prices.length > 1 ? "Simgelerde farklı değerler var: " + prices.map(x => x.toLocaleString("tr-TR")).join(" / ") + " — kaydedince hepsi bu olur" : "Değer (Noah)"}"> <span style="color:var(--dim);font-size:11px" title="bu isimdeki simge sayısı">${members.length} simge</span></td><td style="text-align:left;padding-left:8px">${per.map(x => x[0] + ": " + x[1]).join(", ") || "–"}</td><td><b>${sum}</b></td><td title="${ohTitle}">${oh}</td></tr>`;
       }
       th += `</table>`;
     }
     $("lootGot").innerHTML += th;
+    // ⭐ tablosunda isim/değer düzenleme: o eşyanın bütün simgelerine uygulanır
+    const groupSave = id => {
+      const t = $("trkTable"); if (!t) return;
+      const name = t.querySelector(`.trkName[data-id="${id}"]`).value.trim();
+      const price = +t.querySelector(`.trkPrice[data-id="${id}"]`).value.replace(/[^\d]/g, "") || 0;
+      if (!name) return;
+      const now = Date.now(), upd = {};
+      for (const i of Object.keys(L.labels)) {
+        if (C(i) !== id || !L.labels[i].name) continue;
+        const lb = { ...L.labels[i], name, price, t: now, by: me() };
+        if (flag(id, "track")) lb.track = true;
+        upd[i] = lb; L.labels[i] = lb;
+      }
+      for (const c of conns) fetch(apiBase(c.m) + "/loot/labels", { method: "POST", headers: { "X-Uplaj-Token": c.m.token, "Content-Type": "application/json" }, body: JSON.stringify(upd) }).catch(() => {});
+      mergeLootDB({}, upd); renderDrops(); render();
+    };
+    document.querySelectorAll("#trkTable .trkName, #trkTable .trkPrice").forEach(el => { el.onchange = () => groupSave(el.dataset.id); });
     // etiketleme
     const onlyNew = $("lootOnlyNew").checked;
     const ids = Object.keys(L.icons).filter(id => !ignored(id) && (!onlyNew || !(L.labels[id] && L.labels[id].name))).sort((a, b) => (L.icons[b].seen || 0) - (L.icons[a].seen || 0));
@@ -1571,7 +1592,7 @@ setInterval(renderDrops, 60000);
   let rt = null; const renderSoon = () => { clearTimeout(rt); rt = setTimeout(() => { const a = document.activeElement; if (!a || !$("lootIcons").contains(a)) render(); }, 800); };
   $("lootBtn").onclick = () => { stopCapture(); $("lootDlg").showModal(); load(); };
   // açıkken dakikada bir yenile (isim/değer yazarken değil)
-  setInterval(() => { const a = document.activeElement; if ($("lootDlg").open && !(a && $("lootIcons").contains(a))) load(); }, 60000);
+  setInterval(() => { const a = document.activeElement; if ($("lootDlg").open && !(a && ($("lootIcons").contains(a) || $("lootGot").contains(a)))) load(); }, 60000);
   $("lootClose").onclick = () => $("lootDlg").close();
   $("lootReload").onclick = load;
   $("lootDay").onchange = load;
