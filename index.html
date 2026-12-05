@@ -1576,36 +1576,49 @@ setInterval(renderDrops, 60000);
     const nm = id => ((L.labels[id] && L.labels[id].name) || "").trim();
     const consumable = id => /^(bus|bes|pot)\b|^potion\b/i.test(nm(id)); // tüketilenler: paraya katılmaz
     const esc = s => String(s).replace(/[<>&"]/g, ch => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[ch]);
-    let top = `<table style="width:100%;max-width:560px;border-collapse:collapse;font-size:15px"><tr style="color:var(--dim);text-align:right"><th style="text-align:left">💰 Şu an üzerlerinde</th><th>Noah</th><th title="değer girilmiş eşyalar; bus, bes, pot hariç">Eşya</th><th>Toplam</th></tr>`;
+    // adet sütunları: bus / bes / pot her zaman, ayrıca ⭐ işaretlenen eşyalar (aynı adlı simgeler birleşir)
+    const colKey = k => (consumable(k) || flag(k, "track")) && !ignored(k) ? (nm(k).toLowerCase() || k) : "";
+    const lastOf = p => { const rr = p.rows24 && p.rows24.length ? p.rows24 : p.rows; return rr.length ? rr.reduce((a, b) => (b.t > a.t ? b : a)) : null; };
+    const cols = {}; // anahtar -> { id (simge), name }
+    for (const p of L.per) { const last = lastOf(p); for (const sl of (last && last.s) || []) if (sl) { const k = C(sl[0]), ck = colKey(k); if (ck && !cols[ck]) cols[ck] = { id: k, name: nm(k) }; } }
+    for (const k of new Set(Object.keys(L.labels).map(C))) { const ck = colKey(k); if (ck && flag(k, "track") && !cols[ck]) cols[ck] = { id: k, name: nm(k) }; }
+    const colOrder = Object.keys(cols).sort((a, b) => (consumable(cols[b].id) - consumable(cols[a].id)) || a.localeCompare(b, "tr"));
+    const colHead = colOrder.map(ck => `<th title="${esc(cols[ck].name || "isimsiz")} (adet)">${L.icons[cols[ck].id] ? `<img src="${iconURL(L.icons[cols[ck].id].src, cols[ck].id)}" width="22" height="22" style="vertical-align:middle"> ` : ""}${esc(cols[ck].name || "?")}</th>`).join("");
+    const colTot = {};
+    let top = `<table style="width:100%;border-collapse:collapse;font-size:15px"><tr style="color:var(--dim);text-align:right"><th style="text-align:left">💰 Şu an üzerlerinde</th><th>Noah</th><th title="değer girilmiş eşyalar; bus, bes, pot hariç">Eşya</th><th>Toplam</th>${colHead}</tr>`;
     let sN = 0, sV = 0, anyTop = false;
     const got24 = {}, gotBy = {};
     for (const p of L.per) {
-      const rr = p.rows24 && p.rows24.length ? p.rows24 : p.rows;
-      const last = rr.length ? rr.reduce((a, b) => (b.t > a.t ? b : a)) : null;
+      const last = lastOf(p);
       if (last) {
         anyTop = true;
-        let v = 0;
-        for (const sl of last.s || []) if (sl) { const k = C(sl[0]); if (!consumable(k)) v += Math.max(1, sl[1]) * price(k); }
+        let v = 0; const cnt = {};
+        for (const sl of last.s || []) if (sl) {
+          const k = C(sl[0]), n = Math.max(1, sl[1]), ck = colKey(k);
+          if (ck) cnt[ck] = (cnt[ck] || 0) + n;
+          if (!consumable(k)) v += n * price(k);
+        }
         const noah = last.noah >= 0 ? last.noah : 0;
         sN += noah; sV += v;
         const ago = Math.round((Date.now() / 1000 - last.t) / 60);
-        top += `<tr style="text-align:right;border-top:1px solid var(--line)"><td style="text-align:left">${esc(p.c.m.name)}${ago > 2 ? ` <span style="color:var(--dim);font-size:12px">${ago < 120 ? ago + " dk önce" : Math.round(ago / 60) + " sa önce"}</span>` : ""}</td><td>${last.noah >= 0 ? fmt(noah) : "?"}</td><td>${v ? fmt(v) : "–"}</td><td><b>${fmt(noah + v)}</b></td></tr>`;
+        top += `<tr style="text-align:right;border-top:1px solid var(--line)"><td style="text-align:left">${esc(p.c.m.name)}${ago > 2 ? ` <span style="color:var(--dim);font-size:12px">${ago < 120 ? ago + " dk önce" : Math.round(ago / 60) + " sa önce"}</span>` : ""}</td><td>${last.noah >= 0 ? fmt(noah) : "?"}</td><td>${v ? fmt(v) : "–"}</td><td><b>${fmt(noah + v)}</b></td>${colOrder.map(ck => { colTot[ck] = (colTot[ck] || 0) + (cnt[ck] || 0); return `<td>${cnt[ck] || "–"}</td>`; }).join("")}</tr>`;
       }
       const st24 = stats(p.rows24 || []);
       for (const [id, n] of Object.entries(st24.got)) {
-        if (n <= 0 || ignored(id) || flag(id, "hide") || consumable(id)) continue;
+        if (n <= 0 || ignored(id) || flag(id, "hide")) continue;
         got24[id] = (got24[id] || 0) + n;
         (gotBy[id] = gotBy[id] || {})[p.c.m.name] = ((gotBy[id] || {})[p.c.m.name] || 0) + n;
       }
     }
-    top += `<tr style="text-align:right;border-top:2px solid var(--line)"><td style="text-align:left"><b>Hepsi</b></td><td>${fmt(sN)}</td><td>${sV ? fmt(sV) : "–"}</td><td><b>${fmt(sN + sV)}</b></td></tr></table>`;
+    top += `<tr style="text-align:right;border-top:2px solid var(--line)"><td style="text-align:left"><b>Hepsi</b></td><td>${fmt(sN)}</td><td>${sV ? fmt(sV) : "–"}</td><td><b>${fmt(sN + sV)}</b></td>${colOrder.map(ck => `<td><b>${colTot[ck] || 0}</b></td>`).join("")}</tr></table>`
+      + `<div style="color:var(--dim);font-size:12px;margin-top:4px">Başka bir eşyanın da adedini görmek için aşağıdaki listede yanındaki ☆ işaretine bas (⭐ olur).</div>`;
     const list24 = Object.entries(got24).map(([id, n]) => ({ id, n, v: n * price(id) })).sort((a, b) => b.v - a.v || b.n - a.n);
     const drops24 = list24.map(g => {
       const by = Object.entries(gotBy[g.id] || {}).sort((a, b) => a[0].localeCompare(b[0], "tr", { numeric: true })).map(([m, n]) => esc(m) + (n > 1 ? " ×" + n : "")).join(", ");
       return `<div style="display:flex;align-items:center;gap:8px;padding:4px 0;border-top:1px solid var(--line)">${L.icons[g.id] ? `<img src="${iconURL(L.icons[g.id].src, g.id)}" width="36" height="36">` : `<span style="width:36px"></span>`}<b style="min-width:28px;text-align:right">${g.n}</b><span style="flex:1">${nm(g.id) ? esc(nm(g.id)) : "<i style='color:var(--dim)'>isimsiz</i>"}${g.v ? ` <span style="color:var(--dim)">· ${fmt(g.v)}</span>` : ""}</span><span style="color:var(--dim);font-size:12px">${by}</span></div>`;
     }).join("");
     $("lootTop").innerHTML = (anyTop ? top : "")
-      + `<h4 style="margin:16px 0 4px">📦 Son 24 saatte düşenler <span style="font-weight:400;color:var(--dim);font-size:12px">(bus, bes, pot ve 🙈 gizlenenler hariç)</span></h4>`
+      + `<h4 style="margin:16px 0 4px">📦 Son 24 saatte düşenler <span style="font-weight:400;color:var(--dim);font-size:12px">(🙈 gizlenenler hariç)</span></h4>`
       + `<div style="max-width:760px">${drops24 || "<span style='color:var(--dim)'>Son 24 saatte drop yok.</span>"}</div>`;
     $("lootMsg").textContent = `${L.day} · dakikada bir kaydediliyor. Toplanan Noah = yerden alınan; NPC satışından gelen Noah "Satış" sütununda ayrı. Eşya değeri = gelen eşya × girdiğin değer.`;
     // gelen eşyalar
