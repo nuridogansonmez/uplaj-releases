@@ -155,9 +155,12 @@
     <button id="lootClose">Kapat</button>
   </div>
   <div id="lootMsg" style="color:var(--dim);margin:6px 0"></div>
-  <div id="lootSum"></div>
-  <h4 style="margin:14px 0 4px">Gelen eşyalar</h4>
+  <div id="lootTop"></div>
+  <details id="lootMore" style="margin-top:12px"><summary style="cursor:pointer;color:var(--dim)">Ayrıntılar (seçilen gün: makine makine kazanç, takip edilenler)</summary>
+  <div id="lootSum" style="margin-top:8px"></div>
+  <h4 style="margin:14px 0 4px">Gelen eşyalar (seçilen gün)</h4>
   <div id="lootGot" style="color:var(--dim)"></div>
+  </details>
   <h4 style="margin:14px 0 4px">Eşya isim ve değerleri <span style="font-weight:400;color:var(--dim)">(Noah; NPC'ye satılanın NPC fiyatı, pazarda satılanın pazar fiyatı. Herkeste ortak.)</span></h4>
   <div style="margin-bottom:6px;color:var(--dim)"><input type="checkbox" id="lootOnlyNew" checked style="width:auto;margin:0 4px 0 0;vertical-align:middle">Sadece isimsizleri göster · mavi çerçeveli simgeye tıkla: oyundaki bilgi kutusu (ad + satış fiyatı) görünür</div>
   <img id="lootTip" style="display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);max-width:92vw;max-height:86vh;z-index:10;border:2px solid var(--acc);border-radius:8px;cursor:zoom-out" onclick="this.style.display='none'">
@@ -556,7 +559,7 @@ class Conn {
   closePC(){ if (this.pc) { this.pc.close(); this.pc = null; this.dc = null; } }
 
   async onJSON(s){
-    if (s.type === "hello") { this.gameSt = undefined; this.alertSt = undefined; this.bagLast = undefined; this.itLast = {}; this.wLast = undefined; this.ksLast = undefined; this.ice = s.ice || []; if (!this.paused) this.startWebRTC(this.ice); }
+    if (s.type === "hello") { this.gameSt = undefined; this.alertSt = undefined; this.bagLast = undefined; this.itLast = {}; this.itZeroAt = {}; this.wLast = undefined; this.ksLast = undefined; this.ice = s.ice || []; if (!this.paused) this.startWebRTC(this.ice); }
     else if (s.type === "answer") { try { await this.pc.setRemoteDescription({type:"answer", sdp:s.sdp}); } catch (e) { console.warn(e); } }
     else if (s.type === "status") {
       this.status = s;
@@ -570,6 +573,17 @@ class Conn {
       this.ownerName = s.owner;
       this.updateOwner();
       if (!s.video) { this.center.style.display = ""; this.center.textContent = "Bu makinede ffmpeg yok — görüntü gelmez, klavye/fare çalışır."; }
+    }
+  }
+  // biten eşyayı (çantada 0) oyundayken 2 dakikada bir yeniden söyle
+  itemNag(){
+    if (this.gameSt !== "game" || !alertOn("items") || !this.itZeroAt) return;
+    for (const d of ITEMS) {
+      const last = this.itZeroAt[d.key];
+      if (last && this.itLast && this.itLast[d.key] === 0 && Date.now() - last >= 120000) {
+        say(this.m.name, [d.tr + " bitti", d.en + " ran out"]);
+        this.itZeroAt[d.key] = Date.now();
+      }
     }
   }
   showGame(g){
@@ -591,16 +605,30 @@ class Conn {
       this.bagLast = bag;
     }
     // İzlenen eşyalar ve ağırlık
-    let it = null; try { it = g && st === "game" && g.items && alertOn("items") ? JSON.parse(g.items) : null; } catch (e) {}
+    // çanta görünüyorsa listede olmayan eşya çantada yok demek (son tanesi kullanılınca
+    // çantadan tamamen çıkar): daha önce görülmüşse 0 say
+    const bagVis = g && st === "game" && typeof g.bag === "number" && g.bag >= 0 && alertOn("items");
+    let it = null; try { it = bagVis ? (g.items ? JSON.parse(g.items) : {}) : null; } catch (e) {}
     this.itLast = this.itLast || {};
+    this.itZeroAt = this.itZeroAt || {};
     const box = this.tile.querySelector(".p-items"); box.innerHTML = "";
     for (const d of ITEMS) {
-      const n = it && typeof it[d.key] === "number" ? it[d.key] : undefined;
-      if (n === undefined) continue;
+      let n = it && typeof it[d.key] === "number" ? it[d.key] : undefined;
       const prev = this.itLast[d.key];
+      if (n === undefined && it && prev !== undefined) n = 0;
+      if (n === undefined) continue;
       if (n >= 0) {
-        if (prev !== undefined && prev >= 0 && n < prev && n <= d.warn && (d.every || prev > d.warn))
-          say(this.m.name, [d.tr + " " + n + " tane kaldı", d.en + ", " + n + " left"]);
+        if (n === 0) {
+          // bitti: hemen söyle; yeniden alınana kadar itemNag 2 dakikada bir tekrarlar
+          if (prev !== undefined && prev > 0) {
+            say(this.m.name, [d.tr + " bitti", d.en + " ran out"]);
+            this.itZeroAt[d.key] = Date.now();
+          }
+        } else {
+          delete this.itZeroAt[d.key];
+          if (prev !== undefined && prev >= 0 && n < prev && n <= d.warn && (d.every || prev > d.warn))
+            say(this.m.name, [d.tr + " " + n + " tane kaldı", d.en + ", " + n + " left"]);
+        }
         this.itLast[d.key] = n;
       }
       const sp = document.createElement("span");
@@ -834,6 +862,7 @@ function rebuild(){
   if (conns.length) setActive(conns[0], false);
   applyLayout();
 }
+setInterval(() => conns.forEach(c => c.itemNag()), 15000);
 
 function setActive(c, focusVideo = true){
   if (active === c) return;
@@ -1419,9 +1448,15 @@ setInterval(renderDrops, 60000);
         for (const [id, ic] of Object.entries(ix.icons || {})) if (!icons[id]) icons[id] = { ...ic, src: c };
         for (const [id, lb] of Object.entries(ix.labels || {})) if (!labels[id] || lb.t > labels[id].t) labels[id] = lb;
         for (const id of ix.tips || []) if (!tips[id]) tips[id] = c;
-        const txt = await (await get(c, "/loot/day?d=" + day)).text();
-        const rows = txt.split("\n").filter(Boolean).map(l => { try { return JSON.parse(l); } catch (e) { return null; } }).filter(Boolean);
-        per.push({ c, rows, labels: ix.labels || {} });
+        const readDay = async d => (await (await get(c, "/loot/day?d=" + d)).text()).split("\n").filter(Boolean).map(l => { try { return JSON.parse(l); } catch (e) { return null; } }).filter(Boolean);
+        const rows = await readDay(day);
+        // son 24 saat: makinenin son iki gün dosyası (makinenin kendi saatine göre adlı), zamana göre süzülür
+        const since = Date.now() / 1000 - 86400;
+        const last2 = (ix.days || []).slice().sort().slice(-2);
+        let rows24 = [];
+        for (const d of last2) rows24 = rows24.concat(d === day ? rows : await readDay(d));
+        rows24 = rows24.filter(r => r.t >= since - 60);
+        per.push({ c, rows, rows24, labels: ix.labels || {} });
       } catch (e) { per.push({ c, rows: [], err: true }); }
     }));
     // eksik etiketleri diğer makinelere de yaz (herkeste aynı liste)
@@ -1519,6 +1554,41 @@ setInterval(renderDrops, 60000);
     }
     nowHtml += `<tr style="text-align:right;border-top:2px solid var(--line)"><td style="text-align:left"><b>Hepsi</b></td><td>${fmt(tN)}</td><td>${fmt(tV)}</td><td><b>${fmt(tN + tV)}</b></td>${trk.map(id => `<td><b>${fmt(trkTot[id] || 0)}</b></td>`).join("")}<td></td></tr></table>`;
     $("lootSum").innerHTML = (any ? nowHtml : "") + html;
+    // ---- Üstteki sade özet: şu an üzerlerindeki para + son 24 saatte düşenler
+    const nm = id => ((L.labels[id] && L.labels[id].name) || "").trim();
+    const consumable = id => /^(bus|bes|pot)\b|^potion\b/i.test(nm(id)); // tüketilenler: paraya katılmaz
+    const esc = s => String(s).replace(/[<>&"]/g, ch => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[ch]);
+    let top = `<table style="width:100%;max-width:560px;border-collapse:collapse;font-size:15px"><tr style="color:var(--dim);text-align:right"><th style="text-align:left">💰 Şu an üzerlerinde</th><th>Noah</th><th title="değer girilmiş eşyalar; bus, bes, pot hariç">Eşya</th><th>Toplam</th></tr>`;
+    let sN = 0, sV = 0, anyTop = false;
+    const got24 = {}, gotBy = {};
+    for (const p of L.per) {
+      const rr = p.rows24 && p.rows24.length ? p.rows24 : p.rows;
+      const last = rr.length ? rr.reduce((a, b) => (b.t > a.t ? b : a)) : null;
+      if (last) {
+        anyTop = true;
+        let v = 0;
+        for (const sl of last.s || []) if (sl) { const k = C(sl[0]); if (!consumable(k)) v += Math.max(1, sl[1]) * price(k); }
+        const noah = last.noah >= 0 ? last.noah : 0;
+        sN += noah; sV += v;
+        const ago = Math.round((Date.now() / 1000 - last.t) / 60);
+        top += `<tr style="text-align:right;border-top:1px solid var(--line)"><td style="text-align:left">${esc(p.c.m.name)}${ago > 2 ? ` <span style="color:var(--dim);font-size:12px">${ago < 120 ? ago + " dk önce" : Math.round(ago / 60) + " sa önce"}</span>` : ""}</td><td>${last.noah >= 0 ? fmt(noah) : "?"}</td><td>${v ? fmt(v) : "–"}</td><td><b>${fmt(noah + v)}</b></td></tr>`;
+      }
+      const st24 = stats(p.rows24 || []);
+      for (const [id, n] of Object.entries(st24.got)) {
+        if (n <= 0 || ignored(id) || flag(id, "hide") || consumable(id)) continue;
+        got24[id] = (got24[id] || 0) + n;
+        (gotBy[id] = gotBy[id] || {})[p.c.m.name] = ((gotBy[id] || {})[p.c.m.name] || 0) + n;
+      }
+    }
+    top += `<tr style="text-align:right;border-top:2px solid var(--line)"><td style="text-align:left"><b>Hepsi</b></td><td>${fmt(sN)}</td><td>${sV ? fmt(sV) : "–"}</td><td><b>${fmt(sN + sV)}</b></td></tr></table>`;
+    const list24 = Object.entries(got24).map(([id, n]) => ({ id, n, v: n * price(id) })).sort((a, b) => b.v - a.v || b.n - a.n);
+    const drops24 = list24.map(g => {
+      const by = Object.entries(gotBy[g.id] || {}).sort((a, b) => a[0].localeCompare(b[0], "tr", { numeric: true })).map(([m, n]) => esc(m) + (n > 1 ? " ×" + n : "")).join(", ");
+      return `<div style="display:flex;align-items:center;gap:8px;padding:4px 0;border-top:1px solid var(--line)">${L.icons[g.id] ? `<img src="${iconURL(L.icons[g.id].src, g.id)}" width="36" height="36">` : `<span style="width:36px"></span>`}<b style="min-width:28px;text-align:right">${g.n}</b><span style="flex:1">${nm(g.id) ? esc(nm(g.id)) : "<i style='color:var(--dim)'>isimsiz</i>"}${g.v ? ` <span style="color:var(--dim)">· ${fmt(g.v)}</span>` : ""}</span><span style="color:var(--dim);font-size:12px">${by}</span></div>`;
+    }).join("");
+    $("lootTop").innerHTML = (anyTop ? top : "")
+      + `<h4 style="margin:16px 0 4px">📦 Son 24 saatte düşenler <span style="font-weight:400;color:var(--dim);font-size:12px">(bus, bes, pot ve 🙈 gizlenenler hariç)</span></h4>`
+      + `<div style="max-width:760px">${drops24 || "<span style='color:var(--dim)'>Son 24 saatte drop yok.</span>"}</div>`;
     $("lootMsg").textContent = `${L.day} · dakikada bir kaydediliyor. Toplanan Noah = yerden alınan; NPC satışından gelen Noah "Satış" sütununda ayrı. Eşya değeri = gelen eşya × girdiğin değer.`;
     // gelen eşyalar
     const got = Object.entries(all.got).filter(([id]) => !ignored(id)).map(([id, n]) => ({ id, n, lb: L.labels[id], v: n * ((L.labels[id] && +L.labels[id].price) || 0) })).sort((a, b) => b.v - a.v || b.n - a.n);
