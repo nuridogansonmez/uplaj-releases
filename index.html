@@ -674,6 +674,17 @@ class Conn {
       sp.title = "Son 60 dakikada yerden toplanan coin: " + g.coin.toLocaleString("tr-TR");
       box.appendChild(sp);
     }
+    // EXP geliyor ama "Picked up" satırı yok: bilgi kutusu All sekmesinde kalmış
+    const noPick = !!(g && st === "game" && g.nopick && alertOn("coin"));
+    if (noPick) {
+      const sp = document.createElement("span");
+      sp.className = "p-it pill bad";
+      sp.textContent = "📋 Item sekmesi";
+      sp.title = "Bilgi kutusunda 5 dakikadır 'Picked up' satırı yok ama EXP geliyor. Kutu All sekmesinde kalmış olabilir: Item sekmesine geç (drop ve coin ancak orada doğru sayılır).";
+      box.prepend(sp);
+      if (!this.noPickLast) say(this.m.name, ["bilgi kutusu Item sekmesinde değil", "info box is not on the Item tab"]);
+    }
+    this.noPickLast = noPick;
     // tedarik modu ve canlı droplar
     const sup = !!(g && g.supply);
     this.tile.querySelector(".b-supply").classList.toggle("on", sup);
@@ -1490,6 +1501,13 @@ setInterval(renderDrops, 60000);
       if (diff >= 5) { supply++; continue; }
       // NPC satış penceresi açıkken (p=50): eşya gelişi sayılmaz, Noah artışı satıştır
       if (a.p === 50 || b.p === 50) { if (a.noah >= 0 && b.noah > a.noah) sales += b.noah - a.noah; continue; }
+      // bilgi kutusu okunuyorsa (pa): coin = "Picked up N Coins" toplamı, fazlası satış/takas;
+      // "Picked up <eşya>" satırı yoksa çantaya gelenler drop değil (VIP, satın alma, takas)
+      if (b.pa) {
+        coins += b.pc || 0;
+        if (a.noah >= 0 && b.noah >= 0 && b.noah - a.noah > (b.pc || 0) + 1000) sales += b.noah - a.noah - (b.pc || 0);
+        if (!(b.pk > 0)) continue;
+      }
       const ta = tot(a), tb = tot(b);
       const dd = {};
       for (const id of new Set([...Object.keys(ta), ...Object.keys(tb)])) dd[id] = (tb[id] || 0) - (ta[id] || 0);
@@ -1507,7 +1525,7 @@ setInterval(renderDrops, 60000);
         if (ignored(id)) continue;
         if (d > 0) got[id] = (got[id] || 0) + d; else lost -= d;
       }
-      if (a.noah >= 0 && b.noah >= 0 && b.noah > a.noah) {
+      if (!b.pa && a.noah >= 0 && b.noah >= 0 && b.noah > a.noah) {
         const d = b.noah - a.noah;
         if (lost >= 2 && d > 100000) sales += d; else coins += d; // eşya azalıp Noah sıçradıysa: satış
       }
