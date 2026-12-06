@@ -1799,6 +1799,8 @@ setInterval(renderDrops, 60000);
   $("mktLow").onchange = () => { store.set("uplaj.mkt.low", low()); render(); };
   // "5M", "500K", "1.5B", "5.000.000" -> sayı
   const parseAmt = v => { const m = String(v).trim().toUpperCase().replace(/\s/g, "").match(/^([\d.,]+)([KMB])?$/); if (!m) return 0; const mul = { K: 1e3, M: 1e6, B: 1e9 }[m[2]] || 1; const n = m[2] ? parseFloat(m[1].replace(",", ".")) : +m[1].replace(/[.,]/g, ""); return Math.round(n * mul) || 0; };
+  // eşik: harfsiz küçük sayı milyon sayılır ("10" → 10M); 10 coinlik eşik anlamsız ve tüm pazarı tarar
+  const parseMin = v => { const n = parseAmt(v); return n > 0 && n < 10000 && !/[KMB]/i.test(v) ? n * 1e6 : n; };
   const items = () => $("mktItems").value.split("\n").map(x => x.trim().toLowerCase()).filter(Boolean);
 
   // derece: "Mirage Dagger(+7)" -> "+7", Exceptional ayrı
@@ -1825,7 +1827,7 @@ setInterval(renderDrops, 60000);
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center" title="Serbest mod: View All'ı pahalıdan ucuza eşiğe kadar tarar (Keşif sekmesi)">
           <label style="${lab}"><input type="checkbox" class="fon" ${cf.freeOn ? "checked" : ""}> Serbest</label>
-          <label style="${lab}">eşik <input class="fmin" value="${cf.freeMin ? short(cf.freeMin).replace(" ", "") : "5M"}" title="5M, 500K, 1.5B" style="width:56px"></label>
+          <label style="${lab}">eşik <input class="fmin" value="${cf.freeMin ? short(cf.freeMin).replace(" ", "") : "5M"}" title="5M, 500K, 1.5B — harfsiz sayı milyon: 10 = 10M" style="width:56px"></label>
           <label style="${lab}">her <input class="fev" value="${cf.freeEvery || 30}" style="width:40px" inputmode="numeric"> dk</label>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
@@ -1833,7 +1835,7 @@ setInterval(renderDrops, 60000);
           <span class="st" style="color:var(--dim);font-size:12px;flex:1;min-width:160px">${st ? esc((st.running ? "▶ " : "") + (st.status || "")) : ""}</span>
         </div>`;
       d.querySelector(".now").onclick = async () => { const r = await api(c.m, "/market/run", { method: "POST", body: JSON.stringify({ items: items() }) }); $("mktSaveMsg").textContent = c.m.name + ": " + (r.ok ? "tur başladı" : (await r.text()).trim()); poll(); };
-      d.querySelector(".nowf").onclick = async () => { const r = await api(c.m, "/market/run", { method: "POST", body: JSON.stringify({ free: true, min: parseAmt(d.querySelector(".fmin").value) || 5e6 }) }); $("mktSaveMsg").textContent = c.m.name + ": " + (r.ok ? "serbest tur başladı" : (await r.text()).trim()); poll(); };
+      d.querySelector(".nowf").onclick = async () => { const r = await api(c.m, "/market/run", { method: "POST", body: JSON.stringify({ free: true, min: parseMin(d.querySelector(".fmin").value) || 5e6 }) }); $("mktSaveMsg").textContent = c.m.name + ": " + (r.ok ? "serbest tur başladı" : (await r.text()).trim()); poll(); };
       d.querySelector(".stop").onclick = async () => { await api(c.m, "/market/stop", { method: "POST" }); poll(); };
       d.dataset.id = c.m.id;
       t.appendChild(d);
@@ -1846,7 +1848,7 @@ setInterval(renderDrops, 60000);
     for (const tr of $("mktMach").querySelectorAll(".mrow[data-id]")) {
       const c = conns.find(x => String(x.m.id) === tr.dataset.id); if (!c) continue;
       const body = { on: tr.querySelector(".on").checked, items: items(), every: Math.max(3, +tr.querySelector(".ev").value || 10), server: tr.querySelector(".sv").value.trim(), key: tr.querySelector(".key").value.trim().slice(0, 1),
-        freeOn: tr.querySelector(".fon").checked, freeMin: parseAmt(tr.querySelector(".fmin").value) || 5e6, freeEvery: Math.max(10, +tr.querySelector(".fev").value || 30) };
+        freeOn: tr.querySelector(".fon").checked, freeMin: parseMin(tr.querySelector(".fmin").value) || 5e6, freeEvery: Math.max(10, +tr.querySelector(".fev").value || 30) };
       try { const r = await api(c.m, "/market/config", { method: "POST", body: JSON.stringify(body) }); if (!r.ok) throw new Error(await r.text()); cfgs.set(c.m.id, await r.json()); out.push(c.m.name + " ✓"); }
       catch (e) { out.push(c.m.name + " ✗"); }
     }
