@@ -169,7 +169,8 @@
 </dialog>
 <dialog id="mktDlg" style="width:min(1250px,97vw);max-height:92vh;overflow:auto">
   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-    <h3 style="margin:0;flex:1">📈 Pazar</h3>
+    <h3 style="margin:0">📈 Pazar</h3>
+    <span style="flex:1;display:flex;gap:4px;margin-left:10px"><button id="mktTabT" class="primary" title="Takip listesindeki ürünler">Takip</button><button id="mktTabF" title="Serbest mod: View All'dan eşiğin üstündeki tüm ilanlar">Keşif</button></span>
     <select id="mktSv" title="Sunucu"></select>
     <label class="chk" title="Sadece Sell fiyatı Buy'ın altında olan dereceleri göster"><input type="checkbox" id="mktOnlyOpp"> Sadece fırsatlar</label>
     <button id="mktReload">Yenile</button>
@@ -1796,6 +1797,8 @@ setInterval(renderDrops, 60000);
   $("mktLow").value = store.get("uplaj.mkt.low", 1000);
   $("mktItems").onchange = () => store.set("uplaj.mkt.items", $("mktItems").value);
   $("mktLow").onchange = () => { store.set("uplaj.mkt.low", low()); render(); };
+  // "5M", "500K", "1.5B", "5.000.000" -> sayı
+  const parseAmt = v => { const m = String(v).trim().toUpperCase().replace(/\s/g, "").match(/^([\d.,]+)([KMB])?$/); if (!m) return 0; const mul = { K: 1e3, M: 1e6, B: 1e9 }[m[2]] || 1; const n = m[2] ? parseFloat(m[1].replace(",", ".")) : +m[1].replace(/[.,]/g, ""); return Math.round(n * mul) || 0; };
   const items = () => $("mktItems").value.split("\n").map(x => x.trim().toLowerCase()).filter(Boolean);
 
   // derece: "Mirage Dagger(+7)" -> "+7", Exceptional ayrı
@@ -1805,14 +1808,15 @@ setInterval(renderDrops, 60000);
 
   function machRows(){
     const t = $("mktMach");
-    t.innerHTML = `<tr style="color:var(--dim);text-align:left"><th>Tur</th><th>Makine</th><th>Sunucu</th><th>Her</th><th title="Pazar penceresi kapalıysa ajan bu tuşa bir kez basar (ör. 4). Boş: basmaz.">Açma tuşu</th><th>Durum</th><th></th></tr>`;
+    t.innerHTML = `<tr style="color:var(--dim);text-align:left"><th>Tur</th><th>Makine</th><th>Sunucu</th><th>Her</th><th title="Pazar penceresi kapalıysa ajan bu tuşa bir kez basar (ör. 4). Boş: basmaz.">Açma tuşu</th><th title="Serbest mod: View All'ı pahalıdan ucuza eşiğe kadar tarar (Keşif sekmesi)">Serbest</th><th>Durum</th><th></th></tr>`;
     for (const c of conns) {
       const cf = cfgs.get(c.m.id), st = stats.get(c.m.id);
       const tr = document.createElement("tr");
       tr.style.borderTop = "1px solid var(--line)";
-      if (!cf) { tr.innerHTML = `<td></td><td>${esc(c.m.name)}</td><td colspan="5" style="color:var(--dim)">${cf === null ? "ajan eski (pazar yok)" : "bağlanılamadı"}</td>`; t.appendChild(tr); continue; }
-      tr.innerHTML = `<td><input type="checkbox" class="on" ${cf.on ? "checked" : ""}></td><td>${esc(c.m.name)}</td><td><input class="sv" value="${esc(cf.server || "")}" placeholder="ör. Luna 3" style="width:90px"></td><td><input class="ev" value="${cf.every || 10}" style="width:40px" inputmode="numeric"> dk</td><td><input class="key" value="${esc(cf.key || "")}" maxlength="1" placeholder="–" style="width:30px;text-align:center"></td><td class="st" style="color:var(--dim);font-size:12px">${st ? esc((st.running ? "▶ " : "") + (st.status || "")) : ""}</td><td style="white-space:nowrap"><button class="now">Şimdi tara</button> <button class="stop">Durdur</button></td>`;
+      if (!cf) { tr.innerHTML = `<td></td><td>${esc(c.m.name)}</td><td colspan="6" style="color:var(--dim)">${cf === null ? "ajan eski (pazar yok)" : "bağlanılamadı"}</td>`; t.appendChild(tr); continue; }
+      tr.innerHTML = `<td><input type="checkbox" class="on" ${cf.on ? "checked" : ""}></td><td>${esc(c.m.name)}</td><td><input class="sv" value="${esc(cf.server || "")}" placeholder="ör. Luna 3" style="width:90px"></td><td><input class="ev" value="${cf.every || 10}" style="width:40px" inputmode="numeric"> dk</td><td><input class="key" value="${esc(cf.key || "")}" maxlength="1" placeholder="–" style="width:30px;text-align:center"></td><td style="white-space:nowrap"><input type="checkbox" class="fon" ${cf.freeOn ? "checked" : ""}> <input class="fmin" value="${cf.freeMin ? short(cf.freeMin).replace(" ", "") : "5M"}" title="eşik: 5M, 500K, 1.5B" style="width:46px"> her <input class="fev" value="${cf.freeEvery || 30}" style="width:34px" inputmode="numeric"> dk</td><td class="st" style="color:var(--dim);font-size:12px">${st ? esc((st.running ? "▶ " : "") + (st.status || "")) : ""}</td><td style="white-space:nowrap"><button class="now">Şimdi tara</button> <button class="nowf" title="Serbest modu şimdi çalıştır">Serbest tara</button> <button class="stop">Durdur</button></td>`;
       tr.querySelector(".now").onclick = async () => { const r = await api(c.m, "/market/run", { method: "POST", body: JSON.stringify({ items: items() }) }); $("mktSaveMsg").textContent = c.m.name + ": " + (r.ok ? "tur başladı" : (await r.text()).trim()); poll(); };
+      tr.querySelector(".nowf").onclick = async () => { const r = await api(c.m, "/market/run", { method: "POST", body: JSON.stringify({ free: true, min: parseAmt(tr.querySelector(".fmin").value) || 5e6 }) }); $("mktSaveMsg").textContent = c.m.name + ": " + (r.ok ? "serbest tur başladı" : (await r.text()).trim()); poll(); };
       tr.querySelector(".stop").onclick = async () => { await api(c.m, "/market/stop", { method: "POST" }); poll(); };
       tr.dataset.id = c.m.id;
       t.appendChild(tr);
@@ -1823,7 +1827,8 @@ setInterval(renderDrops, 60000);
     const out = [];
     for (const tr of $("mktMach").querySelectorAll("tr[data-id]")) {
       const c = conns.find(x => String(x.m.id) === tr.dataset.id); if (!c) continue;
-      const body = { on: tr.querySelector(".on").checked, items: items(), every: Math.max(3, +tr.querySelector(".ev").value || 10), server: tr.querySelector(".sv").value.trim(), key: tr.querySelector(".key").value.trim().slice(0, 1) };
+      const body = { on: tr.querySelector(".on").checked, items: items(), every: Math.max(3, +tr.querySelector(".ev").value || 10), server: tr.querySelector(".sv").value.trim(), key: tr.querySelector(".key").value.trim().slice(0, 1),
+        freeOn: tr.querySelector(".fon").checked, freeMin: parseAmt(tr.querySelector(".fmin").value) || 5e6, freeEvery: Math.max(10, +tr.querySelector(".fev").value || 30) };
       try { const r = await api(c.m, "/market/config", { method: "POST", body: JSON.stringify(body) }); if (!r.ok) throw new Error(await r.text()); cfgs.set(c.m.id, await r.json()); out.push(c.m.name + " ✓"); }
       catch (e) { out.push(c.m.name + " ✗"); }
     }
@@ -1941,9 +1946,10 @@ setInterval(renderDrops, 60000);
   function render(){
     const sv = $("mktSv").value, box = $("mktTables");
     if (!recs.length) { box.innerHTML = `<div style="color:var(--dim);padding:20px">Henüz pazar verisi yok. ⚙ bölümünden ürünleri yaz, makineyi seç, "Şimdi tara"ya bas.</div>`; $("mktMsg").textContent = ""; return; }
-    const qs = [...new Set(recs.filter(r => r.sv === sv).map(r => r.q))];
+    if (tab === "free") return discover(sv);
+    const qs = [...new Set(recs.filter(r => r.sv === sv && r.q !== "*").map(r => r.q))];
     const order = items(); qs.sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999));
-    $("mktMsg").textContent = `${recs.filter(r => r.sv === sv).length} kayıt (son 2 gün)`;
+    $("mktMsg").textContent = `${recs.filter(r => r.sv === sv && r.q !== "*").length} kayıt (son 2 gün)`;
     if (sel && qs.includes(sel.q)) return detail(sv, sel.q);
     sel = null;
     const onlyOpp = $("mktOnlyOpp").checked, now = Date.now() / 1000;
@@ -1973,6 +1979,56 @@ setInterval(renderDrops, 60000);
     box.querySelectorAll(".mktCard").forEach(el => el.onclick = e => { const r = e.target.closest(".lvrow"); sel = { q: el.dataset.q, lv: r ? r.dataset.k : null }; render(); });
   }
 
+
+  // ---- Keşif (serbest mod): q="*" kayıtları
+  let tab = "track", fsort = "gap", ffilter = "";
+  const setTab = t => { tab = t; sel = null; $("mktTabT").classList.toggle("primary", t === "track"); $("mktTabF").classList.toggle("primary", t === "free"); $("mktOnlyOpp").parentElement.style.display = t === "track" ? "" : "none"; render(); };
+  $("mktTabT").onclick = () => setTab("track");
+  $("mktTabF").onclick = () => setTab("free");
+  // '?'lı adı aynı uzunluktaki temiz bir adla birleştir (en sık olanla)
+  function canon(names){
+    const cnt = new Map(); for (const n of names) cnt.set(n, (cnt.get(n) || 0) + 1);
+    const clean = [...cnt.keys()].filter(n => !n.includes("?")).sort((a, b) => cnt.get(b) - cnt.get(a));
+    const map = new Map();
+    for (const n of cnt.keys()) {
+      if (!n.includes("?")) { map.set(n, n); continue; }
+      const c = clean.find(x => x.length === n.length && [...n].every((ch, i) => ch === "?" || ch === x[i]));
+      map.set(n, c || n);
+    }
+    return map;
+  }
+  const baseQuery = n => n.replace(/\s*\(.*$/, "").replace(/^Hepa's\s+/i, "").replace(/[^A-Za-z0-9 ]/g, "").trim().toLowerCase();
+  function discover(sv){
+    const box = $("mktTables"), R = recs.filter(r => r.sv === sv && r.q === "*");
+    if (!R.length) { box.innerHTML = `<div style="color:var(--dim);padding:20px">Henüz serbest tur yok. ⚙ bölümünde makinenin satırında "Serbest" kutusunu işaretleyip eşik gir (ör. 5M), ya da "Serbest tara"ya bas.</div>`; $("mktMsg").textContent = ""; return; }
+    const cm = canon(R.map(r => r.n)), L = low();
+    const lastT = side => { const ts = [...new Set(R.filter(r => r.s === side).map(r => r.t))].sort((a, b) => a - b); return [ts[ts.length - 1], ts[ts.length - 2]]; };
+    const [sT, sPrev] = lastT("sell"), [bT, bPrev] = lastT("buy");
+    const agg = (side, t) => { const m = new Map(); for (const r of R) if (r.s === side && r.t === t && r.p >= L) { const k = cm.get(r.n); const o = m.get(k) || { best: null, n: 0 }; o.n++; if (o.best == null || (side === "sell" ? r.p < o.best : r.p > o.best)) o.best = r.p; m.set(k, o); } return m; };
+    const S = agg("sell", sT), Sp = sPrev ? agg("sell", sPrev) : null, B = agg("buy", bT);
+    const minOf = side => { const ps = R.filter(r => r.s === side && r.t === (side === "sell" ? sT : bT) && r.p >= L).map(r => r.p); return ps.length ? Math.min(...ps) : null; };
+    const bad = k => { const q = (k.match(/\?/g) || []).length; return q > 0 && q * 4 >= k.length || k.length < 3; }; // çoğu okunamamış ad
+    let rows = [...new Set([...S.keys(), ...B.keys()])].filter(k => !bad(k)).map(k => {
+      const s = S.get(k), b = B.get(k), p = Sp && Sp.get(k);
+      return { k, sp: s ? s.best : null, sn: s ? s.n : 0, bp: b ? b.best : null, bn: b ? b.n : 0, prev: p ? p.best : null, gap: s && b && !k.includes("?") ? b.best - s.best : null };
+    });
+    if (ffilter) rows = rows.filter(r => r.k.toLowerCase().includes(ffilter));
+    const sorters = { gap: (a, b) => (b.gap ?? -Infinity) - (a.gap ?? -Infinity) || (b.sp ?? 0) - (a.sp ?? 0), sell: (a, b) => (b.sp ?? 0) - (a.sp ?? 0), buy: (a, b) => (b.bp ?? 0) - (a.bp ?? 0), sn: (a, b) => b.sn - a.sn, bn: (a, b) => b.bn - a.bn, name: (a, b) => a.k.localeCompare(b.k) };
+    rows.sort(sorters[fsort]);
+    const tracked = new Set(items());
+    const th = (k, t) => `<th data-s="${k}" style="cursor:pointer${fsort === k ? ";color:var(--acc)" : ""}">${t}${fsort === k ? " ▾" : ""}</th>`;
+    let h = `<div style="display:flex;gap:10px;align-items:center;margin-bottom:6px;flex-wrap:wrap"><input id="mktFind" placeholder="ara…" value="${esc(ffilter)}" style="width:200px"><span style="color:var(--dim);font-size:12px">Sell turu ${sT ? ago(sT) : "–"} (eşik ${short(minOf("sell"))}) · Buy turu ${bT ? ago(bT) : "–"} · ${rows.length} eşya · başlığa tıkla: sırala</span></div>
+      <table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="color:var(--dim);text-align:right">${th("name", "Eşya").replace("<th", '<th style="text-align:left"')}${th("sell", "Sell en ucuz")}${th("sn", "ilan")}<th>önceki tura göre</th>${th("buy", "Buy en yüksek")}${th("bn", "ilan")}${th("gap", "Fark")}<th></th></tr>`;
+    for (const r of rows.slice(0, 400)) {
+      const opp = r.gap != null && r.gap > 0, q = r.k.includes("?") ? "" : baseQuery(r.k), on = tracked.has(q);
+      h += `<tr style="border-top:1px solid var(--line);text-align:right${opp ? ";background:rgba(60,200,90,.13)" : ""}"><td style="text-align:left${r.k.includes("?") ? ";color:var(--dim)" : ""}">${esc(r.k)}${opp ? ' <span class="pill ok">FIRSAT</span>' : ""}</td><td><b>${fmt(r.sp)}</b></td><td style="color:var(--dim)">${r.sn || ""}</td><td>${chg(r.sp, r.prev)}</td><td><b>${fmt(r.bp)}</b></td><td style="color:var(--dim)">${r.bn || ""}</td><td style="color:${opp ? "var(--ok)" : "var(--dim)"}">${r.gap == null ? "" : (r.gap > 0 ? "+" : "") + short(r.gap)}</td><td>${q ? `<button class="trk" data-q="${esc(q)}" ${on ? "disabled" : ""} title="${on ? "takipte" : "'" + esc(q) + "' takip listesine eklenir"}" style="padding:1px 6px">${on ? "✓" : "⭐"}</button>` : ""}</td></tr>`;
+    }
+    box.innerHTML = h + `</table>${rows.length > 400 ? `<div style="color:var(--dim)">ilk 400 gösteriliyor</div>` : ""}`;
+    $("mktMsg").textContent = `${R.length} serbest kayıt (son 2 gün)`;
+    box.querySelectorAll("th[data-s]").forEach(el => el.onclick = () => { fsort = el.dataset.s; render(); });
+    const f = $("mktFind"); f.oninput = () => { ffilter = f.value.trim().toLowerCase(); render(); const g = $("mktFind"); g.focus(); g.setSelectionRange(g.value.length, g.value.length); };
+    box.querySelectorAll(".trk").forEach(el => el.onclick = () => { const v = $("mktItems").value.trim(); $("mktItems").value = (v ? v + "\n" : "") + el.dataset.q; store.set("uplaj.mkt.items", $("mktItems").value); $("mktSet").open = true; $("mktSaveMsg").textContent = `'${el.dataset.q}' eklendi — makinelere göndermek için "Kaydet ve makinelere gönder"e bas`; render(); });
+  }
   function detail(sv, q){
     const box = $("mktTables"), now = Date.now() / 1000;
     const S = tours(sv, q, "sell"), B = tours(sv, q, "buy");
