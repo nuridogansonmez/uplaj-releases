@@ -136,6 +136,7 @@
   <span id="pager"><button id="pgPrev">‹</button><span id="pgText"></span><button id="pgNext">›</button></span>
   <button id="solo" title="Seçili makineyi büyüt / grid'e dön">Büyüt</button>
   <button id="lootBtn" title="Düşen eşyalar, eşya isim/değerleri ve kazanç">Kazanç</button>
+  <button id="mktBtn" title="Pazar fiyat takibi: Sell/Buy, fark, saatlik değişim">Pazar</button>
   <button id="share" title="Makine listesini ortağına göndermek için kopyala / yapıştır">Liste</button>
   <button id="upd" title="İnternetteki son sürümü bütün makinelere kur (Shift+tık: exe dosyası seç)">Güncelle</button>
   <input type="file" id="updFile" accept=".exe" hidden>
@@ -165,6 +166,31 @@
   <div style="margin-bottom:6px;color:var(--dim)"><input type="checkbox" id="lootOnlyNew" checked style="width:auto;margin:0 4px 0 0;vertical-align:middle">Sadece isimsizleri göster · mavi çerçeveli simgeye tıkla: oyundaki bilgi kutusu (ad + satış fiyatı) görünür</div>
   <img id="lootTip" style="display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);max-width:92vw;max-height:86vh;z-index:10;border:2px solid var(--acc);border-radius:8px;cursor:zoom-out" onclick="this.style.display='none'">
   <div id="lootIcons" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:6px"></div>
+</dialog>
+<dialog id="mktDlg" style="width:min(1250px,97vw);max-height:92vh;overflow:auto">
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <h3 style="margin:0;flex:1">📈 Pazar</h3>
+    <select id="mktSv" title="Sunucu"></select>
+    <label class="chk" title="Sadece Sell fiyatı Buy'ın altında olan dereceleri göster"><input type="checkbox" id="mktOnlyOpp"> Sadece fırsatlar</label>
+    <button id="mktReload">Yenile</button>
+    <button id="mktClose">Kapat</button>
+  </div>
+  <div id="mktMsg" style="color:var(--dim);margin:6px 0"></div>
+  <details id="mktSet" style="margin:6px 0 10px"><summary style="cursor:pointer">⚙ Takip listesi ve makineler</summary>
+    <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:8px;align-items:flex-start">
+      <div style="flex:1;min-width:240px">
+        <div style="color:var(--dim);margin-bottom:4px">Takip edilecek ürünler (her satıra bir tane, oyundaki arama gibi: <code>mirage dagger</code>, <code>iron impact</code>; sadece bir derece için <code>mirage dagger(+7</code>)</div>
+        <textarea id="mktItems" rows="8" style="width:100%;box-sizing:border-box" placeholder="mirage dagger&#10;iron impact"></textarea>
+        <div style="margin-top:6px;color:var(--dim)">Sembolik fiyat sınırı: <input id="mktLow" inputmode="numeric" style="width:90px"> altındaki ilanlar fiyata katılmaz, "🤝 pazarlık" sayılır</div>
+      </div>
+      <div style="flex:2;min-width:420px">
+        <div style="color:var(--dim);margin-bottom:4px">Tur atacak makineler: karakter pazarda, <b>pazar penceresi açık</b> durmalı; kapalıysa ajan "açma tuşu"na bir kez basar (pazar SC'yi o tuşa koyun). Ajan listeyi sırayla arar, Sell'i ucuzdan, Buy'ı pahalıdan sıralayıp son sayfaya kadar okur. Panelden fare/klavye kullanılınca durur.</div>
+        <table id="mktMach" style="width:100%;border-collapse:collapse"></table>
+        <div style="margin-top:8px;display:flex;gap:8px;align-items:center"><button id="mktSave" class="primary">Kaydet ve makinelere gönder</button><span id="mktSaveMsg" style="color:var(--dim)"></span></div>
+      </div>
+    </div>
+  </details>
+  <div id="mktTables"></div>
 </dialog>
 <dialog id="dlg">
   <h3 id="dlgTitle">Makine ekle</h3>
@@ -1754,6 +1780,170 @@ setInterval(renderDrops, 60000);
   $("lootReload").onclick = load;
   $("lootDay").onchange = load;
   $("lootOnlyNew").onchange = render;
+})();
+
+// ---------- Pazar: makinelerin pazar turlarından gelen Sell/Buy fiyatları
+(() => {
+  const fmt = n => n == null ? "–" : Math.round(n).toLocaleString("tr-TR");
+  const short = n => n == null ? "–" : n < 0 ? "−" + short(-n) : n >= 1e9 ? (n / 1e9).toFixed(2).replace(/\.?0+$/, "") + " B" : n >= 1e6 ? (n / 1e6).toFixed(2).replace(/\.?0+$/, "") + " M" : n >= 1e3 ? Math.round(n / 1e3) + " K" : String(n);
+  const esc = s => String(s).replace(/[<>&"]/g, ch => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[ch]);
+  const ago = t => { const m = Math.round((Date.now() / 1000 - t) / 60); return m < 1 ? "az önce" : m < 60 ? m + " dk önce" : Math.floor(m / 60) + " sa " + (m % 60) + " dk önce"; };
+  const H = m => ({ "X-Uplaj-Token": m.token, "Content-Type": "application/json" });
+  const api = (m, p, opt = {}) => fetch(apiBase(m) + p, { ...opt, headers: H(m) });
+  let cfgs = new Map(), stats = new Map(), recs = [];
+  const low = () => Math.max(0, +String($("mktLow").value).replace(/\D/g, "") || 1000);
+  $("mktItems").value = store.get("uplaj.mkt.items", "mirage dagger\niron impact");
+  $("mktLow").value = store.get("uplaj.mkt.low", 1000);
+  $("mktItems").onchange = () => store.set("uplaj.mkt.items", $("mktItems").value);
+  $("mktLow").onchange = () => { store.set("uplaj.mkt.low", low()); render(); };
+  const items = () => $("mktItems").value.split("\n").map(x => x.trim().toLowerCase()).filter(Boolean);
+
+  // derece: "Mirage Dagger(+7)" -> "+7", Exceptional ayrı
+  const levelOf = n => { const m = String(n).match(/\+\s*(\d{1,2})/); const exc = /cept|xcep|ptional/i.test(n); return (exc ? "Exc " : "") + (m ? "+" + m[1] : "—"); };
+  const lvSort = (a, b) => { const ea = a.startsWith("Exc"), eb = b.startsWith("Exc"); if (ea !== eb) return ea ? 1 : -1; return (+(a.match(/\d+/) || [99])[0]) - (+(b.match(/\d+/) || [99])[0]); };
+
+  function machRows(){
+    const t = $("mktMach");
+    t.innerHTML = `<tr style="color:var(--dim);text-align:left"><th>Tur</th><th>Makine</th><th>Sunucu</th><th>Her</th><th title="Pazar penceresi kapalıysa ajan bu tuşa bir kez basar (ör. 4). Boş: basmaz.">Açma tuşu</th><th>Durum</th><th></th></tr>`;
+    for (const c of conns) {
+      const cf = cfgs.get(c.m.id), st = stats.get(c.m.id);
+      const tr = document.createElement("tr");
+      tr.style.borderTop = "1px solid var(--line)";
+      if (!cf) { tr.innerHTML = `<td></td><td>${esc(c.m.name)}</td><td colspan="5" style="color:var(--dim)">${cf === null ? "ajan eski (pazar yok)" : "bağlanılamadı"}</td>`; t.appendChild(tr); continue; }
+      tr.innerHTML = `<td><input type="checkbox" class="on" ${cf.on ? "checked" : ""}></td><td>${esc(c.m.name)}</td><td><input class="sv" value="${esc(cf.server || "")}" placeholder="ör. Luna 3" style="width:90px"></td><td><input class="ev" value="${cf.every || 10}" style="width:40px" inputmode="numeric"> dk</td><td><input class="key" value="${esc(cf.key || "")}" maxlength="1" placeholder="–" style="width:30px;text-align:center"></td><td class="st" style="color:var(--dim);font-size:12px">${st ? esc((st.running ? "▶ " : "") + (st.status || "")) : ""}</td><td style="white-space:nowrap"><button class="now">Şimdi tara</button> <button class="stop">Durdur</button></td>`;
+      tr.querySelector(".now").onclick = async () => { const r = await api(c.m, "/market/run", { method: "POST", body: JSON.stringify({ items: items() }) }); $("mktSaveMsg").textContent = c.m.name + ": " + (r.ok ? "tur başladı" : (await r.text()).trim()); poll(); };
+      tr.querySelector(".stop").onclick = async () => { await api(c.m, "/market/stop", { method: "POST" }); poll(); };
+      tr.dataset.id = c.m.id;
+      t.appendChild(tr);
+    }
+  }
+  $("mktSave").onclick = async () => {
+    store.set("uplaj.mkt.items", $("mktItems").value);
+    const out = [];
+    for (const tr of $("mktMach").querySelectorAll("tr[data-id]")) {
+      const c = conns.find(x => String(x.m.id) === tr.dataset.id); if (!c) continue;
+      const body = { on: tr.querySelector(".on").checked, items: items(), every: Math.max(3, +tr.querySelector(".ev").value || 10), server: tr.querySelector(".sv").value.trim(), key: tr.querySelector(".key").value.trim().slice(0, 1) };
+      try { const r = await api(c.m, "/market/config", { method: "POST", body: JSON.stringify(body) }); if (!r.ok) throw new Error(await r.text()); cfgs.set(c.m.id, await r.json()); out.push(c.m.name + " ✓"); }
+      catch (e) { out.push(c.m.name + " ✗"); }
+    }
+    $("mktSaveMsg").textContent = out.join(" · ");
+  };
+
+  async function poll(){
+    await Promise.all(conns.map(async c => {
+      if (!cfgs.get(c.m.id)) return;
+      try { const r = await api(c.m, "/market/status"); if (r.ok) stats.set(c.m.id, await r.json()); } catch {}
+    }));
+    for (const tr of $("mktMach").querySelectorAll("tr[data-id]")) {
+      const st = stats.get(+tr.dataset.id) || stats.get(tr.dataset.id);
+      if (st) tr.querySelector(".st").textContent = (st.running ? "▶ " : "") + (st.status || "");
+    }
+  }
+
+  async function load(){
+    $("mktMsg").textContent = "yükleniyor…";
+    recs = [];
+    await Promise.all(conns.map(async c => {
+      try {
+        const r = await api(c.m, "/market/config");
+        if (r.status === 404) { cfgs.set(c.m.id, null); return; }
+        if (!r.ok) { cfgs.delete(c.m.id); return; }
+        cfgs.set(c.m.id, await r.json());
+        const d = await api(c.m, "/market/data?days=2");
+        if (!d.ok) return;
+        for (const line of (await d.text()).split("\n")) {
+          if (!line) continue;
+          try { const x = JSON.parse(line); x.sv = x.sv || c.m.name; x.m = c.m.name; recs.push(x); } catch {}
+        }
+      } catch { cfgs.delete(c.m.id); }
+    }));
+    machRows(); poll();
+    const svs = [...new Set(recs.map(r => r.sv))].sort();
+    const cur = $("mktSv").value;
+    $("mktSv").innerHTML = svs.map(s => `<option>${esc(s)}</option>`).join("") || "<option value=''>(veri yok)</option>";
+    if (svs.includes(cur)) $("mktSv").value = cur;
+    render();
+  }
+
+  // tur: aynı (sunucu, ürün, taraf, t) kayıtları
+  function tours(sv, q, side){
+    const by = new Map();
+    for (const r of recs) if (r.sv === sv && r.q === q && r.s === side) { if (!by.has(r.t)) by.set(r.t, []); by.get(r.t).push(r); }
+    return [...by.entries()].sort((a, b) => a[0] - b[0]).map(([t, rows]) => {
+      const lv = new Map(), L = low();
+      for (const r of rows) {
+        const k = levelOf(r.n);
+        if (!lv.has(k)) lv.set(k, { best: null, n: 0, deal: 0 });
+        const o = lv.get(k);
+        if (r.p < L) { o.deal++; continue; }
+        o.n++;
+        if (o.best == null || (side === "sell" ? r.p < o.best : r.p > o.best)) o.best = r.p;
+      }
+      return { t, lv };
+    });
+  }
+  const near = (ts, t) => { let b = null; for (const x of ts) if (Math.abs(x.t - t) <= 1800 && (!b || Math.abs(x.t - t) < Math.abs(b.t - t))) b = x; return b; };
+  const chg = (now, old) => {
+    if (now == null || old == null || !old) return "";
+    const d = now - old; if (!d) return `<span style="color:var(--dim)">0</span>`;
+    const pc = d / old * 100;
+    return `<span style="color:${d > 0 ? "var(--ok)" : "var(--bad)"}" title="${fmt(old)} → ${fmt(now)}">${d > 0 ? "▲" : "▼"}${Math.abs(pc) >= 10 ? Math.round(Math.abs(pc)) : Math.abs(pc).toFixed(1)}%</span>`;
+  };
+  const spark = pts => {
+    if (pts.length < 2) return "";
+    const W = 90, Hh = 22, xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const sx = x => x1 === x0 ? W / 2 : (x - x0) / (x1 - x0) * (W - 2) + 1, sy = y => y1 === y0 ? Hh / 2 : Hh - 2 - (y - y0) / (y1 - y0) * (Hh - 4);
+    return `<svg width="${W}" height="${Hh}" style="vertical-align:middle"><polyline fill="none" stroke="var(--acc)" stroke-width="1.5" points="${pts.map(p => sx(p[0]).toFixed(1) + "," + sy(p[1]).toFixed(1)).join(" ")}"/></svg>`;
+  };
+
+  function render(){
+    const sv = $("mktSv").value, box = $("mktTables");
+    if (!recs.length) { box.innerHTML = `<div style="color:var(--dim);padding:20px">Henüz pazar verisi yok. ⚙ bölümünden ürünleri yaz, makineyi seç, karakteri pazar penceresi açık bekletip "Şimdi tara"ya bas.</div>`; $("mktMsg").textContent = ""; return; }
+    const qs = [...new Set(recs.filter(r => r.sv === sv).map(r => r.q))];
+    const order = items(); qs.sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999));
+    const onlyOpp = $("mktOnlyOpp").checked, now = Date.now() / 1000;
+    let html = "", opps = 0;
+    for (const q of qs) {
+      const S = tours(sv, q, "sell"), B = tours(sv, q, "buy");
+      const ls = S[S.length - 1], lb = B[B.length - 1];
+      const keys = new Set(); for (const x of [ls, lb]) if (x) for (const k of x.lv.keys()) keys.add(k);
+      let rows = "";
+      for (const k of [...keys].sort(lvSort)) {
+        const s = ls && ls.lv.get(k), b = lb && lb.lv.get(k);
+        const sp = s ? s.best : null, bp = b ? b.best : null;
+        const gap = sp != null && bp != null ? bp - sp : null;
+        const opp = gap != null && gap > 0;
+        if (onlyOpp && !opp) continue;
+        if (opp) opps++;
+        const at = (T, t) => { const x = near(T, t); return x && x.lv.get(k) ? x.lv.get(k).best : null; };
+        const day = S.filter(x => now - x.t <= 86400 && x.lv.get(k) && x.lv.get(k).best != null).map(x => [x.t, x.lv.get(k).best]);
+        const dmin = day.length ? Math.min(...day.map(p => p[1])) : null, dmax = day.length ? Math.max(...day.map(p => p[1])) : null;
+        rows += `<tr style="border-top:1px solid var(--line);text-align:right${opp ? ";background:rgba(60,200,90,.13)" : ""}">
+          <td style="text-align:left;white-space:nowrap"><b>${esc(k)}</b>${opp ? ' <span class="pill ok">FIRSAT</span>' : ""}</td>
+          <td title="${s ? s.n + " ilan" : ""}"><b>${fmt(sp)}</b> <span style="color:var(--dim);font-size:11px">${s && s.n ? s.n : ""}</span></td>
+          <td>${ls ? chg(sp, at(S, ls.t - 3600)) : ""}</td><td>${ls ? chg(sp, at(S, ls.t - 7200)) : ""}</td>
+          <td title="${b ? b.n + " ilan" : ""}"><b>${fmt(bp)}</b> <span style="color:var(--dim);font-size:11px">${b && b.n ? b.n : ""}</span></td>
+          <td>${lb ? chg(bp, at(B, lb.t - 3600)) : ""}</td>
+          <td title="Buy'da sembolik fiyatlı (pazarlık) ilan">${b && b.deal ? "🤝 " + b.deal : ""}</td>
+          <td style="color:${gap == null ? "var(--dim)" : gap > 0 ? "var(--ok)" : "var(--dim)"}">${gap == null ? "–" : (gap > 0 ? "+" : "") + short(gap)}</td>
+          <td style="color:var(--dim);white-space:nowrap">${dmin == null ? "" : short(dmin) + " – " + short(dmax)}</td>
+          <td>${spark(day)}</td></tr>`;
+      }
+      if (!rows) continue;
+      html += `<h4 style="margin:16px 0 4px;text-transform:capitalize">${esc(q)} <span style="font-weight:400;color:var(--dim);font-size:12px;text-transform:none">· Sell: ${ls ? ago(ls.t) : "–"} · Buy: ${lb ? ago(lb.t) : "–"} · ${S.length} tur</span></h4>
+        <table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="color:var(--dim);text-align:right"><th style="text-align:left">Derece</th><th>Sell en ucuz</th><th>1 sa</th><th>2 sa</th><th>Buy en yüksek</th><th>1 sa</th><th></th><th title="Buy − Sell: artıysa ucuza alıp Buy'cıya satılabilir">Fark</th><th>24 sa Sell</th><th></th></tr>${rows}</table>`;
+    }
+    box.innerHTML = html || `<div style="color:var(--dim);padding:20px">${onlyOpp ? "Şu an fırsat yok." : "Bu sunucuda veri yok."}</div>`;
+    $("mktMsg").textContent = `${recs.filter(r => r.sv === sv).length} kayıt (son 2 gün)` + (opps ? ` · ${opps} fırsat` : "");
+  }
+  $("mktBtn").onclick = () => { stopCapture(); $("mktDlg").showModal(); load(); };
+  $("mktClose").onclick = () => $("mktDlg").close();
+  $("mktReload").onclick = load;
+  $("mktSv").onchange = render;
+  $("mktOnlyOpp").onchange = render;
+  setInterval(() => { if ($("mktDlg").open) poll(); }, 5000);
+  setInterval(() => { const a = document.activeElement; if ($("mktDlg").open && !(a && $("mktSet").contains(a))) load(); }, 60000);
 })();
 </script>
 </body>
