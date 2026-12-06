@@ -611,6 +611,16 @@ class Conn {
     let it = null; try { it = bagVis ? (g.items ? JSON.parse(g.items) : {}) : null; } catch (e) {}
     this.itLast = this.itLast || {};
     this.itZeroAt = this.itZeroAt || {};
+    // karakter değişimi (KS'den kaçmak için ana karakterden mage'e geçmek gibi): çanta
+    // bambaşka olur. O an eşyaların kaybolması "bitti" değil: eski sayıları unut, sessizce baştan başla.
+    //  - oyundan çıkıldı (karakter seçimi), - boş göz sayısı bir anda 5+ değişti,
+    //  - izlenen eşyalardan 2'si birden çantadan kayboldu
+    const bagNow = g && st === "game" && typeof g.bag === "number" ? g.bag : -1;
+    let swap = !!(g && st !== "game");
+    if (bagNow >= 0 && this.bagPrev >= 0 && Math.abs(bagNow - this.bagPrev) >= 5) swap = true;
+    if (bagNow >= 0) this.bagPrev = bagNow;
+    if (it && ITEMS.filter(d => this.itLast[d.key] > 0 && typeof it[d.key] !== "number").length >= 2) swap = true;
+    if (swap) { this.itLast = {}; this.itZeroAt = {}; }
     const box = this.tile.querySelector(".p-items"); box.innerHTML = "";
     for (const d of ITEMS) {
       let n = it && typeof it[d.key] === "number" ? it[d.key] : undefined;
@@ -618,15 +628,18 @@ class Conn {
       if (n === undefined && it && prev !== undefined) n = 0;
       if (n === undefined) continue;
       if (n >= 0) {
+        // kullanırken sayı birer birer azalır; bir anda 3+ azaldıysa (VIP'e koyma,
+        // karakter değişimi) uyarma, yeni sayıyı esas al
+        const jump = prev !== undefined && prev >= 0 && prev - n > 2;
         if (n === 0) {
-          // bitti: hemen söyle; yeniden alınana kadar itemNag 2 dakikada bir tekrarlar
-          if (prev !== undefined && prev > 0) {
+          // bitti: uyarı sınırının altından inerek bittiyse hemen söyle; yeniden alınana kadar itemNag 2 dakikada bir tekrarlar
+          if (prev !== undefined && prev > 0 && prev <= d.warn && !jump) {
             say(this.m.name, [d.tr + " bitti", d.en + " ran out"]);
             this.itZeroAt[d.key] = Date.now();
           }
         } else {
           delete this.itZeroAt[d.key];
-          if (prev !== undefined && prev >= 0 && n < prev && n <= d.warn && (d.every || prev > d.warn))
+          if (!jump && prev !== undefined && prev >= 0 && n < prev && n <= d.warn && (d.every || prev > d.warn))
             say(this.m.name, [d.tr + " " + n + " tane kaldı", d.en + ", " + n + " left"]);
         }
         this.itLast[d.key] = n;
