@@ -709,7 +709,7 @@ class Conn {
       sp.textContent = "📋 Item sekmesi";
       sp.title = "Bilgi kutusunda 5 dakikadır 'Picked up' satırı yok ama EXP geliyor. Kutu All sekmesinde kalmış olabilir: Item sekmesine geç (drop ve coin ancak orada doğru sayılır).";
       box.prepend(sp);
-      if (!this.noPickLast) say(this.m.name, ["bilgi kutusu Item sekmesinde değil", "info box is not on the Item tab"]);
+      // sesli uyarı yok (Nuri istemedi), sadece işaret
     }
     this.noPickLast = noPick;
     // tedarik modu ve canlı droplar
