@@ -1799,8 +1799,9 @@ setInterval(renderDrops, 60000);
   const items = () => $("mktItems").value.split("\n").map(x => x.trim().toLowerCase()).filter(Boolean);
 
   // derece: "Mirage Dagger(+7)" -> "+7", Exceptional ayrı
-  const levelOf = n => { const m = String(n).match(/\+\s*(\d{1,2})/); const exc = /cept|xcep|ptional/i.test(n); return (exc ? "Exc " : "") + (m ? "+" + m[1] : "—"); };
-  const lvSort = (a, b) => { const ea = a.startsWith("Exc"), eb = b.startsWith("Exc"); if (ea !== eb) return ea ? 1 : -1; return (+(a.match(/\d+/) || [99])[0]) - (+(b.match(/\d+/) || [99])[0]); };
+  const levelOf = n => { const m = String(n).match(/\+\s*(\d{1,2})/); const exc = /cep|xce|tion|onal|ptio/i.test(n), hepa = /^hep|^.ep.'s/i.test(n); return (hepa ? "Hepa's " : "") + (exc ? "Exc " : "") + (m ? "+" + m[1] : "—"); };
+  const lvRank = k => (k.startsWith("Hepa") ? 2 : 0) + (k.includes("Exc") ? 1 : 0);
+  const lvSort = (a, b) => (lvRank(a) - lvRank(b)) || ((+(a.match(/\d+/) || [99])[0]) - (+(b.match(/\d+/) || [99])[0]));
 
   function machRows(){
     const t = $("mktMach");
@@ -1865,20 +1866,23 @@ setInterval(renderDrops, 60000);
     render();
   }
 
-  // tur: aynı (sunucu, ürün, taraf, t) kayıtları
+  // tur: aynı (sunucu, ürün, taraf, t) kayıtları; derece başına fiyat listesi
   function tours(sv, q, side){
     const by = new Map();
     for (const r of recs) if (r.sv === sv && r.q === q && r.s === side) { if (!by.has(r.t)) by.set(r.t, []); by.get(r.t).push(r); }
+    const L = low();
     return [...by.entries()].sort((a, b) => a[0] - b[0]).map(([t, rows]) => {
-      const lv = new Map(), L = low();
+      const lv = new Map();
       for (const r of rows) {
         const k = levelOf(r.n);
-        if (!lv.has(k)) lv.set(k, { best: null, n: 0, deal: 0 });
+        if (k.endsWith("—") && /[(+]/.test(r.n)) continue; // derecesi okunamadı: yanlış dereceye karışmasın
+        if (!lv.has(k)) lv.set(k, { prices: [], deal: 0 });
         const o = lv.get(k);
-        if (r.p < L) { o.deal++; continue; }
-        o.n++;
-        if (o.best == null || (side === "sell" ? r.p < o.best : r.p > o.best)) o.best = r.p;
+        if (r.p < L) o.deal++; else o.prices.push(r.p);
       }
+      for (const o of lv.values()) { o.prices.sort((x, y) => side === "sell" ? x - y : y - x); o.uniq = [...new Set(o.prices)]; o.best = o.prices.length ? o.prices[0] : null; o.n = o.prices.length; }
+      // derecesi okunamayanlar: başka derece varsa at
+      if ([...lv.keys()].some(k => !k.endsWith("—"))) for (const k of [...lv.keys()]) if (k.endsWith("—")) lv.delete(k);
       return { t, lv };
     });
   }
@@ -1889,53 +1893,129 @@ setInterval(renderDrops, 60000);
     const pc = d / old * 100;
     return `<span style="color:${d > 0 ? "var(--ok)" : "var(--bad)"}" title="${fmt(old)} → ${fmt(now)}">${d > 0 ? "▲" : "▼"}${Math.abs(pc) >= 10 ? Math.round(Math.abs(pc)) : Math.abs(pc).toFixed(1)}%</span>`;
   };
-  const spark = pts => {
+  const spark = (pts, W = 90, Hh = 22) => {
     if (pts.length < 2) return "";
-    const W = 90, Hh = 22, xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
     const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
     const sx = x => x1 === x0 ? W / 2 : (x - x0) / (x1 - x0) * (W - 2) + 1, sy = y => y1 === y0 ? Hh / 2 : Hh - 2 - (y - y0) / (y1 - y0) * (Hh - 4);
     return `<svg width="${W}" height="${Hh}" style="vertical-align:middle"><polyline fill="none" stroke="var(--acc)" stroke-width="1.5" points="${pts.map(p => sx(p[0]).toFixed(1) + "," + sy(p[1]).toFixed(1)).join(" ")}"/></svg>`;
   };
+  // büyük grafik: Sell 1./2./3. ve Buy 1. zamanla
+  function chart(series){
+    const all = series.flatMap(s => s.pts);
+    if (all.length < 2) return `<div style="color:var(--dim);padding:10px">Grafik için en az 2 tur gerekli.</div>`;
+    const W = 760, Hh = 200, pl = 70, pr = 10, pt = 10, pb = 24;
+    const xs = all.map(p => p[0]), ys = all.map(p => p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs); let y0 = Math.min(...ys), y1 = Math.max(...ys); if (y0 === y1) { y0 *= .95; y1 *= 1.05; }
+    const sx = x => pl + (x1 === x0 ? .5 : (x - x0) / (x1 - x0)) * (W - pl - pr), sy = y => pt + (1 - (y - y0) / (y1 - y0)) * (Hh - pt - pb);
+    let g = "";
+    for (let i = 0; i <= 4; i++) { const y = y0 + (y1 - y0) * i / 4; g += `<line x1="${pl}" x2="${W - pr}" y1="${sy(y)}" y2="${sy(y)}" stroke="var(--line)"/><text x="${pl - 6}" y="${sy(y) + 4}" text-anchor="end" font-size="11" fill="var(--dim)">${short(y)}</text>`; }
+    const tl = t => new Date(t * 1000).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+    for (let i = 0; i <= 4; i++) { const t = x0 + (x1 - x0) * i / 4; g += `<text x="${sx(t)}" y="${Hh - 6}" text-anchor="middle" font-size="11" fill="var(--dim)">${tl(t)}</text>`; }
+    for (const s of series) if (s.pts.length) {
+      g += `<polyline fill="none" stroke="${s.c}" stroke-width="${s.w || 2}" ${s.dash ? `stroke-dasharray="${s.dash}"` : ""} points="${s.pts.map(p => sx(p[0]).toFixed(1) + "," + sy(p[1]).toFixed(1)).join(" ")}"/>`;
+      for (const p of s.pts) g += `<circle cx="${sx(p[0]).toFixed(1)}" cy="${sy(p[1]).toFixed(1)}" r="${s.w ? 1.5 : 2.5}" fill="${s.c}"><title>${s.name}: ${fmt(p[1])} · ${tl(p[0])}</title></circle>`;
+    }
+    const leg = series.map(s => `<span style="margin-right:12px"><span style="display:inline-block;width:14px;height:3px;background:${s.c};vertical-align:middle;margin-right:4px"></span>${s.name}</span>`).join("");
+    return `<svg viewBox="0 0 ${W} ${Hh}" style="width:100%;max-width:${W}px;height:auto">${g}</svg><div style="font-size:12px;color:var(--dim)">${leg}</div>`;
+  }
+  // fiyat merdiveni: fiyat -> ilan sayısı, önceki tura göre fark
+  function ladder(cur, prev, side){
+    if (!cur || !cur.n) return `<div style="color:var(--dim)">İlan yok${cur && cur.deal ? ` (🤝 ${cur.deal} pazarlık)` : ""}</div>`;
+    const cnt = a => { const m = new Map(); for (const p of a) m.set(p, (m.get(p) || 0) + 1); return m; };
+    const c = cnt(cur.prices), p = prev ? cnt(prev.prices) : null;
+    const keys = [...new Set([...c.keys(), ...(p ? [...p.keys()] : [])])].sort((x, y) => side === "sell" ? x - y : y - x);
+    const lim = side === "sell" ? (cur.prices[Math.min(cur.prices.length - 1, 24)]) : (cur.prices[Math.min(cur.prices.length - 1, 24)]);
+    let h = `<table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="color:var(--dim);text-align:right"><th style="text-align:left">#</th><th>Fiyat</th><th>İlan</th><th title="Önceki tura göre">Değişim</th></tr>`, i = 0, cum = 0;
+    for (const k of keys) {
+      if (side === "sell" ? k > lim : k < lim) break;
+      const n = c.get(k) || 0, o = p ? (p.get(k) || 0) : null, d = o == null ? null : n - o;
+      cum += n; i++;
+      const gone = n === 0;
+      h += `<tr style="border-top:1px solid var(--line);text-align:right${gone ? ";opacity:.5;text-decoration:line-through" : ""}"><td style="text-align:left;color:var(--dim)">${gone ? "" : cum - n + 1}</td><td><b>${fmt(k)}</b></td><td>${n || ""}</td><td>${d == null || d === 0 ? "" : `<span style="color:${d > 0 ? "var(--warn)" : "var(--ok)"}">${d > 0 ? "+" + d + " yeni" : d + (n ? "" : " gitti")}</span>`}</td></tr>`;
+      if (i >= 30) break;
+    }
+    return h + `</table>${cur.deal ? `<div style="color:var(--dim);margin-top:4px">🤝 ${cur.deal} pazarlık ilanı</div>` : ""}`;
+  }
 
+  let sel = null; // { q, lv }
   function render(){
     const sv = $("mktSv").value, box = $("mktTables");
-    if (!recs.length) { box.innerHTML = `<div style="color:var(--dim);padding:20px">Henüz pazar verisi yok. ⚙ bölümünden ürünleri yaz, makineyi seç, karakteri pazar penceresi açık bekletip "Şimdi tara"ya bas.</div>`; $("mktMsg").textContent = ""; return; }
+    if (!recs.length) { box.innerHTML = `<div style="color:var(--dim);padding:20px">Henüz pazar verisi yok. ⚙ bölümünden ürünleri yaz, makineyi seç, "Şimdi tara"ya bas.</div>`; $("mktMsg").textContent = ""; return; }
     const qs = [...new Set(recs.filter(r => r.sv === sv).map(r => r.q))];
     const order = items(); qs.sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999));
+    $("mktMsg").textContent = `${recs.filter(r => r.sv === sv).length} kayıt (son 2 gün)`;
+    if (sel && qs.includes(sel.q)) return detail(sv, sel.q);
+    sel = null;
     const onlyOpp = $("mktOnlyOpp").checked, now = Date.now() / 1000;
-    let html = "", opps = 0;
+    let html = `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:10px">`, opps = 0;
     for (const q of qs) {
       const S = tours(sv, q, "sell"), B = tours(sv, q, "buy");
       const ls = S[S.length - 1], lb = B[B.length - 1];
       const keys = new Set(); for (const x of [ls, lb]) if (x) for (const k of x.lv.keys()) keys.add(k);
-      let rows = "";
+      let rows = "", qOpp = 0;
       for (const k of [...keys].sort(lvSort)) {
         const s = ls && ls.lv.get(k), b = lb && lb.lv.get(k);
         const sp = s ? s.best : null, bp = b ? b.best : null;
-        const gap = sp != null && bp != null ? bp - sp : null;
-        const opp = gap != null && gap > 0;
+        const gap = sp != null && bp != null ? bp - sp : null, opp = gap != null && gap > 0;
         if (onlyOpp && !opp) continue;
-        if (opp) opps++;
-        const at = (T, t) => { const x = near(T, t); return x && x.lv.get(k) ? x.lv.get(k).best : null; };
-        const day = S.filter(x => now - x.t <= 86400 && x.lv.get(k) && x.lv.get(k).best != null).map(x => [x.t, x.lv.get(k).best]);
-        const dmin = day.length ? Math.min(...day.map(p => p[1])) : null, dmax = day.length ? Math.max(...day.map(p => p[1])) : null;
-        rows += `<tr style="border-top:1px solid var(--line);text-align:right${opp ? ";background:rgba(60,200,90,.13)" : ""}">
-          <td style="text-align:left;white-space:nowrap"><b>${esc(k)}</b>${opp ? ' <span class="pill ok">FIRSAT</span>' : ""}</td>
-          <td title="${s ? s.n + " ilan" : ""}"><b>${fmt(sp)}</b> <span style="color:var(--dim);font-size:11px">${s && s.n ? s.n : ""}</span></td>
-          <td>${ls ? chg(sp, at(S, ls.t - 3600)) : ""}</td><td>${ls ? chg(sp, at(S, ls.t - 7200)) : ""}</td>
-          <td title="${b ? b.n + " ilan" : ""}"><b>${fmt(bp)}</b> <span style="color:var(--dim);font-size:11px">${b && b.n ? b.n : ""}</span></td>
-          <td>${lb ? chg(bp, at(B, lb.t - 3600)) : ""}</td>
-          <td title="Buy'da sembolik fiyatlı (pazarlık) ilan">${b && b.deal ? "🤝 " + b.deal : ""}</td>
-          <td style="color:${gap == null ? "var(--dim)" : gap > 0 ? "var(--ok)" : "var(--dim)"}">${gap == null ? "–" : (gap > 0 ? "+" : "") + short(gap)}</td>
-          <td style="color:var(--dim);white-space:nowrap">${dmin == null ? "" : short(dmin) + " – " + short(dmax)}</td>
-          <td>${spark(day)}</td></tr>`;
+        if (opp) { opps++; qOpp++; }
+        const o = ls && near(S, ls.t - 3600), day = S.filter(x => now - x.t <= 86400 && x.lv.get(k) && x.lv.get(k).best != null).map(x => [x.t, x.lv.get(k).best]);
+        rows += `<tr class="lvrow" data-k="${esc(k)}" style="cursor:pointer;border-top:1px solid var(--line);text-align:right${opp ? ";background:rgba(60,200,90,.13)" : ""}"><td style="text-align:left;white-space:nowrap">${esc(k)}${opp ? ' <span class="pill ok">FIRSAT</span>' : ""}</td><td><b>${short(sp)}</b></td><td>${o && o.lv.get(k) ? chg(sp, o.lv.get(k).best) : ""}</td><td>${short(bp)}${b && b.deal ? ` <span title="pazarlık ilanı">🤝${b.deal}</span>` : ""}</td><td>${spark(day, 70, 18)}</td></tr>`;
       }
       if (!rows) continue;
-      html += `<h4 style="margin:16px 0 4px;text-transform:capitalize">${esc(q)} <span style="font-weight:400;color:var(--dim);font-size:12px;text-transform:none">· Sell: ${ls ? ago(ls.t) : "–"} · Buy: ${lb ? ago(lb.t) : "–"} · ${S.length} tur</span></h4>
-        <table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="color:var(--dim);text-align:right"><th style="text-align:left">Derece</th><th>Sell en ucuz</th><th>1 sa</th><th>2 sa</th><th>Buy en yüksek</th><th>1 sa</th><th></th><th title="Buy − Sell: artıysa ucuza alıp Buy'cıya satılabilir">Fark</th><th>24 sa Sell</th><th></th></tr>${rows}</table>`;
+      html += `<div class="mktCard" data-q="${esc(q)}" style="background:var(--panel2);border:1px solid ${qOpp ? "var(--ok)" : "var(--line)"};border-radius:10px;padding:10px;cursor:pointer">
+        <div style="display:flex;align-items:baseline;gap:8px"><b style="font-size:15px;text-transform:capitalize;flex:1">${esc(q)}</b><span style="color:var(--dim);font-size:12px">${ls ? ago(ls.t) : "–"} · ${S.length} tur</span></div>
+        <table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:6px"><tr style="color:var(--dim);text-align:right;font-size:11px"><th style="text-align:left">Derece</th><th>Sell en ucuz</th><th>1 sa</th><th>Buy en yüksek</th><th>24 sa</th></tr>${rows}</table></div>`;
     }
-    box.innerHTML = html || `<div style="color:var(--dim);padding:20px">${onlyOpp ? "Şu an fırsat yok." : "Bu sunucuda veri yok."}</div>`;
-    $("mktMsg").textContent = `${recs.filter(r => r.sv === sv).length} kayıt (son 2 gün)` + (opps ? ` · ${opps} fırsat` : "");
+    html += `</div>`;
+    box.innerHTML = qs.length ? html : `<div style="color:var(--dim);padding:20px">Bu sunucuda veri yok.</div>`;
+    if (opps) $("mktMsg").textContent += ` · ${opps} fırsat`;
+    box.querySelectorAll(".mktCard").forEach(el => el.onclick = e => { const r = e.target.closest(".lvrow"); sel = { q: el.dataset.q, lv: r ? r.dataset.k : null }; render(); });
+  }
+
+  function detail(sv, q){
+    const box = $("mktTables"), now = Date.now() / 1000;
+    const S = tours(sv, q, "sell"), B = tours(sv, q, "buy");
+    const ls = S[S.length - 1], lb = B[B.length - 1];
+    const keys = new Set(); for (const x of [...S, ...B]) for (const k of x.lv.keys()) keys.add(k);
+    const ks = [...keys].sort(lvSort);
+    if (!sel.lv || !keys.has(sel.lv)) sel.lv = ks.find(k => ls && ls.lv.get(k) && ls.lv.get(k).n) || ks[0];
+    const k = sel.lv;
+    const chips = ks.map(x => { const s = ls && ls.lv.get(x), b = lb && lb.lv.get(x); const opp = s && b && s.best != null && b.best != null && b.best > s.best;
+      return `<button class="lvchip${x === k ? " primary" : ""}" data-k="${esc(x)}" style="margin:2px;${opp ? "border-color:var(--ok)" : ""}">${esc(x)} <span style="opacity:.75;font-size:11px">${s && s.best != null ? short(s.best) : "–"}</span></button>`; }).join("");
+    const pick = (T, f) => T.filter(x => now - x.t <= 86400 && x.lv.get(k)).map(x => [x.t, f(x.lv.get(k))]).filter(p => p[1] != null);
+    const series = [
+      { name: "Sell en ucuz", c: "var(--bad)", pts: pick(S, o => o.prices[0] ?? null) },
+      { name: "Sell 2. fiyat", c: "rgba(242,85,90,.55)", w: 1, dash: "4 3", pts: pick(S, o => o.uniq[1] ?? null) },
+      { name: "Sell 3. fiyat", c: "rgba(242,85,90,.35)", w: 1, dash: "2 3", pts: pick(S, o => o.uniq[2] ?? null) },
+      { name: "Buy en yüksek", c: "var(--ok)", pts: pick(B, o => o.prices[0] ?? null) },
+    ];
+    const s = ls && ls.lv.get(k), b = lb && lb.lv.get(k);
+    const prevS = S.length > 1 ? S[S.length - 2].lv.get(k) || { prices: [], n: 0 } : null, prevB = B.length > 1 ? B[B.length - 2].lv.get(k) || { prices: [], n: 0 } : null;
+    const gap = s && b && s.best != null && b.best != null ? b.best - s.best : null;
+    const tl = t => new Date(t * 1000).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+    let hist = "";
+    for (const x of S.slice(-24).reverse()) {
+      const o = x.lv.get(k), y = near(B, x.t), bo = y && y.lv.get(k);
+      hist += `<tr style="border-top:1px solid var(--line);text-align:right"><td style="text-align:left;color:var(--dim)">${tl(x.t)}</td><td><b>${o && o.prices[0] != null ? fmt(o.prices[0]) : "–"}</b>${o && o.prices.length > 1 && o.prices[1] === o.prices[0] ? ` <span style="color:var(--dim);font-size:11px">×${o.prices.filter(p => p === o.prices[0]).length}</span>` : ""}</td><td>${o && o.uniq[1] != null ? fmt(o.uniq[1]) : ""}</td><td>${o && o.uniq[2] != null ? fmt(o.uniq[2]) : ""}</td><td>${o ? o.n : 0}</td><td><b>${bo && bo.best != null ? fmt(bo.best) : "–"}</b></td><td>${bo ? bo.n : ""}</td></tr>`;
+    }
+    box.innerHTML = `<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px"><button id="mktBack">← Tüm ürünler</button><b style="font-size:17px;text-transform:capitalize">${esc(q)}</b><span style="color:var(--dim)">${esc(sv)} · son tur ${ls ? ago(ls.t) : "–"} · ${S.length} tur</span></div>
+      <div style="margin-bottom:8px">${chips}</div>
+      <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:baseline;margin:4px 0 8px;font-size:14px">
+        <span>Sell en ucuz <b style="font-size:18px">${s && s.best != null ? fmt(s.best) : "–"}</b> <span style="color:var(--dim)">${s ? s.n + " ilan" : ""}</span></span>
+        <span>Buy en yüksek <b style="font-size:18px">${b && b.best != null ? fmt(b.best) : "–"}</b> <span style="color:var(--dim)">${b ? b.n + " ilan" : ""}${b && b.deal ? " · 🤝 " + b.deal : ""}</span></span>
+        <span>Fark <b style="color:${gap > 0 ? "var(--ok)" : "var(--dim)"}">${gap == null ? "–" : (gap > 0 ? "+" : "") + short(gap)}</b>${gap > 0 ? ' <span class="pill ok">FIRSAT</span>' : ""}</span>
+      </div>
+      ${chart(series)}
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-top:12px">
+        <div><h4 style="margin:0 0 4px">Sell sırası <span style="font-weight:400;color:var(--dim);font-size:12px">(ucuzdan · son tur ${ls ? tl(ls.t) : "–"}, önceki tura göre)</span></h4>${ladder(s, prevS, "sell")}</div>
+        <div><h4 style="margin:0 0 4px">Buy sırası <span style="font-weight:400;color:var(--dim);font-size:12px">(pahalıdan · son tur ${lb ? tl(lb.t) : "–"})</span></h4>${ladder(b, prevB, "buy")}</div>
+      </div>
+      <h4 style="margin:14px 0 4px">Tur geçmişi <span style="font-weight:400;color:var(--dim);font-size:12px">(Sell'deki ilk 3 farklı fiyat: ucuzlar satılınca fiyatın nereye döndüğü görünür)</span></h4>
+      <table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="color:var(--dim);text-align:right"><th style="text-align:left">Saat</th><th>Sell en ucuz</th><th>2. fiyat</th><th>3. fiyat</th><th>Sell ilan</th><th>Buy 1.</th><th>Buy ilan</th></tr>${hist}</table>`;
+    $("mktBack").onclick = () => { sel = null; render(); };
+    box.querySelectorAll(".lvchip").forEach(el => el.onclick = () => { sel.lv = el.dataset.k; render(); });
   }
   $("mktBtn").onclick = () => { stopCapture(); $("mktDlg").showModal(); load(); };
   $("mktClose").onclick = () => $("mktDlg").close();
