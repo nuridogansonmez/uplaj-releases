@@ -1799,7 +1799,7 @@ setInterval(renderDrops, 60000);
   const items = () => $("mktItems").value.split("\n").map(x => x.trim().toLowerCase()).filter(Boolean);
 
   // derece: "Mirage Dagger(+7)" -> "+7", Exceptional ayrı
-  const levelOf = n => { const m = String(n).match(/\+\s*(\d{1,2})/); const exc = /cep|xce|tion|onal|ptio/i.test(n), hepa = /^hep|^.ep.'s/i.test(n); return (hepa ? "Hepa's " : "") + (exc ? "Exc " : "") + (m ? "+" + m[1] : "—"); };
+  const levelOf = n => { const m = String(n).match(/\+\s*(\d{1,2})/); const exc = /cep|xce|tion|onal|ptio/i.test(n), hepa = /^hep|^.ep.'s/i.test(n); return (hepa ? "Hepa's " : "") + (exc ? "Exc " : "") + (m ? "+" + m[1] : "+0"); };
   const lvRank = k => (k.startsWith("Hepa") ? 2 : 0) + (k.includes("Exc") ? 1 : 0);
   const lvSort = (a, b) => (lvRank(a) - lvRank(b)) || ((+(a.match(/\d+/) || [99])[0]) - (+(b.match(/\d+/) || [99])[0]));
 
@@ -1875,14 +1875,13 @@ setInterval(renderDrops, 60000);
       const lv = new Map();
       for (const r of rows) {
         const k = levelOf(r.n);
-        if (k.endsWith("—") && /[(+]/.test(r.n)) continue; // derecesi okunamadı: yanlış dereceye karışmasın
+        if (k.endsWith("+0") && /[(+]|\?$/.test(r.n)) continue; // derecesi okunamadı: yanlış dereceye karışmasın
         if (!lv.has(k)) lv.set(k, { prices: [], deal: 0 });
         const o = lv.get(k);
         if (r.p < L) o.deal++; else o.prices.push(r.p);
       }
       for (const o of lv.values()) { o.prices.sort((x, y) => side === "sell" ? x - y : y - x); o.uniq = [...new Set(o.prices)]; o.best = o.prices.length ? o.prices[0] : null; o.n = o.prices.length; }
-      // derecesi okunamayanlar: başka derece varsa at
-      if ([...lv.keys()].some(k => !k.endsWith("—"))) for (const k of [...lv.keys()]) if (k.endsWith("—")) lv.delete(k);
+
       return { t, lv };
     });
   }
