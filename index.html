@@ -174,6 +174,8 @@
   <label>Karakterler (isteğe bağlı) — OTP menüsünden yazdırılır</label>
   <div id="fChars"></div>
   <button id="fAddChar" type="button" style="margin-top:6px">+ Karakter ekle</button>
+  <label>İzlenecek eşyalar (işareti kaldırılan bu makinede görünmez, uyarı vermez — ör. warrior'da Wolf)</label>
+  <div id="fItems" style="display:flex;gap:14px;flex-wrap:wrap"></div>
   <label>Ortak oyun şifresi (bütün karakterler için; sadece bu tarayıcıda saklanır, Liste koduna girmez)</label>
   <div style="display:flex;gap:6px"><input id="fPass" type="password" autocomplete="off" placeholder="boş bırakırsan giriş butonu şifre yazmaz"><button type="button" id="fPassShow">Göster</button></div>
   <label>OTP sitesi adresi (bütün makineler için aynı)</label><input id="fOtpUrl" placeholder="https://...">
@@ -307,7 +309,7 @@ const GAME_LABEL = { game: ["oyunda", "info"], ready: ["Start hazır", "ok"], fa
 $("autotake").onchange = () => { store.set("uplaj.autotake", $("autotake").checked); conns.forEach(c => c.updateOwner()); };
 // Makineye tıklayınca kontrolü al: ayar açıksa her zaman, kapalıysa sadece kimsede değilse
 function claim(c){ if ($("autotake").checked ? !c.isOwner : !c.ownerName) c.take(); }
-const saveMachines = () => store.set("uplaj.machines", machines.map(({id,name,url,token,otp}) => ({id,name,url,token,otp: otp || ""})));
+const saveMachines = () => store.set("uplaj.machines", machines.map(({id,name,url,token,otp,off}) => ({id,name,url,token,otp: otp || "", off: off || []})));
 // "Karakter = seed" satırlarını ayır
 // Satır biçimi:  Karakter | hesapID | seed   (eski biçim de olur: Karakter = seed)
 const parseOtp = txt => String(txt || "").split(/\n/).map(l => l.trim()).filter(Boolean).map(l => {
@@ -579,6 +581,7 @@ class Conn {
   itemNag(){
     if (this.gameSt !== "game" || !alertOn("items") || !this.itZeroAt) return;
     for (const d of ITEMS) {
+      if ((this.m.off || []).includes(d.key)) continue;
       const last = this.itZeroAt[d.key];
       if (last && this.itLast && this.itLast[d.key] === 0 && Date.now() - last >= 120000) {
         say(this.m.name, [d.tr + " bitti", d.en + " ran out"]);
@@ -622,7 +625,9 @@ class Conn {
     if (it && ITEMS.filter(d => this.itLast[d.key] > 0 && typeof it[d.key] !== "number").length >= 2) swap = true;
     if (swap) { this.itLast = {}; this.itZeroAt = {}; }
     const box = this.tile.querySelector(".p-items"); box.innerHTML = "";
+    const offIt = this.m.off || [];
     for (const d of ITEMS) {
+      if (offIt.includes(d.key)) continue; // bu makinede izlenmiyor (⚙ ayarı)
       let n = it && typeof it[d.key] === "number" ? it[d.key] : undefined;
       const prev = this.itLast[d.key];
       if (n === undefined && it && prev !== undefined) n = 0;
@@ -647,7 +652,16 @@ class Conn {
       const sp = document.createElement("span");
       sp.className = "p-it pill " + (n < 0 ? "" : n <= d.warn ? (n === 0 ? "bad" : "warn") : "");
       sp.textContent = d.icon + (n < 0 ? "?" : n);
-      sp.title = d.key + " (uyarı: " + d.warn + " ve altı)";
+      sp.title = d.key + " (uyarı: " + d.warn + " ve altı)\nTıkla: bu makinede " + d.tr + " izlenmesin (⚙ ayarından geri açılır)";
+      sp.style.cursor = "pointer";
+      sp.onmousedown = e => e.stopPropagation();
+      sp.onclick = e => {
+        e.stopPropagation();
+        if (!confirm(this.m.name + ": " + d.tr + " bu makinede izlenmesin mi?\n(⚙ ayarından geri açabilirsin)")) return;
+        this.m.off = [...new Set([...(this.m.off || []), d.key])];
+        delete this.itLast[d.key]; delete this.itZeroAt[d.key];
+        saveMachines(); sp.remove();
+      };
       box.appendChild(sp);
     }
     if (g && st === "game" && g.wmax > 0 && alertOn("weight")) {
@@ -1215,13 +1229,13 @@ document.addEventListener("keyup", e => {
 $("takeAll").onclick = () => conns.forEach(c => c.take());
 $("releaseAll").onclick = () => { stopCapture(); conns.forEach(c => c.release()); };
 $("share").onclick = () => {
-  const code = btoa(unescape(encodeURIComponent(JSON.stringify(machines.map(({name,url,token,otp}) => ({name,url,token,otp: otp || "", otpUrl: store.get("uplaj.otpUrl", "")}))))));
+  const code = btoa(unescape(encodeURIComponent(JSON.stringify(machines.map(({name,url,token,otp,off}) => ({name,url,token,otp: otp || "", off: off || [], otpUrl: store.get("uplaj.otpUrl", "")}))))));
   const input = prompt("Bu kodu ortağına gönder. Ortağın kendi panelinde 'Liste'ye basıp bu kutuya yapıştırınca bütün makineler eklenir.\n\nBaşkasından kod aldıysan buraya yapıştırıp Tamam'a bas:", code);
   if (!input || input === code) return;
   try {
     const list = JSON.parse(decodeURIComponent(escape(atob(input.trim()))));
     if (!Array.isArray(list)) throw 0;
-    machines = list.map((m, i) => ({ id: Date.now() + i, name: String(m.name), url: String(m.url), token: String(m.token), otp: String(m.otp || "") }));
+    machines = list.map((m, i) => ({ id: Date.now() + i, name: String(m.name), url: String(m.url), token: String(m.token), otp: String(m.otp || ""), off: Array.isArray(m.off) ? m.off.map(String) : [] }));
     const ou = list.map(m => m.otpUrl).find(Boolean); if (ou) store.set("uplaj.otpUrl", String(ou));
     saveMachines(); rebuild();
   } catch { alert("Kod okunamadı."); }
@@ -1240,6 +1254,7 @@ function openDialog(m){
   $("fChars").innerHTML = `<div class="charhead"><span>Karakter adı</span><span>Hesap ID (giriş adı)</span><span>OTP seed</span><span></span></div>`;
   const rows = m ? parseOtp(m.otp) : [];
   (rows.length ? rows : [{ name: "", id: "", seed: "" }]).forEach(addCharRow);
+  $("fItems").innerHTML = ITEMS.map(d => `<label style="display:inline-flex;align-items:center;gap:4px;margin:0;font-weight:400"><input type="checkbox" data-k="${d.key}" style="width:auto;margin:0"${m && (m.off || []).includes(d.key) ? "" : " checked"}>${d.icon} ${d.tr[0].toUpperCase() + d.tr.slice(1)}</label>`).join("");
   $("fOtpUrl").value = store.get("uplaj.otpUrl", "");
   $("fPass").value = store.get("uplaj.pass", ""); $("fPass").type = "password"; $("fPassShow").textContent = "Göster";
   $("fDel").style.display = m ? "" : "none";
@@ -1268,7 +1283,7 @@ $("fSave").onclick = () => {
   // alan adı (ko1.hemenrandevum.com gibi) -> https, IP adresi -> http
   if (url && !/^https?:\/\//.test(url)) url = (/^[\d.]+(:\d+)?$/.test(url) ? "http://" : "https://") + url;
   if (/^http:\/\/[\d.]+$/.test(url)) url += ":8780";
-  const m = { id: editing ? editing.id : Date.now(), name: $("fName").value.trim() || "makine", url, token: $("fToken").value.trim(), otp: charsText() };
+  const m = { id: editing ? editing.id : Date.now(), name: $("fName").value.trim() || "makine", url, token: $("fToken").value.trim(), otp: charsText(), off: [...$("fItems").querySelectorAll("input:not(:checked)")].map(x => x.dataset.k) };
   let ou = $("fOtpUrl").value.trim(); if (ou && !/^https?:\/\//.test(ou)) ou = "https://" + ou;
   store.set("uplaj.otpUrl", ou);
   store.set("uplaj.pass", $("fPass").value);
