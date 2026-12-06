@@ -143,7 +143,7 @@
 </header>
 <div id="hint">
   Makineye <b>tıkla</b>: seçilir ve kontrol başlar (yeşil çerçeve). <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>1–9</kbd>: makine değiştir ·
-  <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>0</kbd>: kontrolü bırak (klavye serbest) · Kilitli fare modunda çıkmak için <kbd>Esc</kbd>
+  <kbd>Esc</kbd> veya <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>0</kbd>: kontrolü bırak (fare karşıda olduğu yerde kalır) · oyuna Esc göndermek için <kbd>Shift</kbd>+<kbd>Esc</kbd>
 </div>
 <nav id="tabbar"></nav>
 <main id="grid"></main>
@@ -1206,6 +1206,14 @@ document.addEventListener("keydown", e => {
     return;
   }
   if (!capture || !active) return;
+  // Esc: kontrolü bırak (fare karşıda olduğu yerde kalır). Oyuna Esc göndermek için Shift+Esc.
+  if (e.code === "Escape") {
+    e.preventDefault();
+    if (!e.shiftKey) { stopCapture(); flash(active, "kontrol bırakıldı · tekrar almak için ekrana tıkla · oyuna Esc: Shift+Esc"); return; }
+    for (const h of [0xE1, 0xE5]) if (held.has(h)) { held.delete(h); active.send(0x02, h); }
+    if (!held.has(0x29)) { held.add(0x29); active.send(0x01, 0x29); }
+    return;
+  }
   // Ctrl+V / Cmd+V: BU bilgisayarda kopyalanan metni (ör. OTP kodu) oyuna yazar
   if ((e.ctrlKey || e.metaKey) && e.code === "KeyV" && !e.altKey) {
     for (const h of [...held]) { held.delete(h); active.send(0x02, h); } // basılı Ctrl/Cmd'yi karşıda bırak
