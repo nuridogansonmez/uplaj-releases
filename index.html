@@ -170,14 +170,14 @@
 </dialog>
 <dialog id="upgDlg" style="width:min(640px,96vw);max-height:90vh;overflow:auto">
   <div style="display:flex;gap:8px;align-items:center"><h3 style="margin:0;flex:1">⚒️ + Bas (Magic Anvil)</h3><button id="upgClose">Kapat</button></div>
-  <div style="color:var(--dim);margin:8px 0">Karakter örsün yanında, <b>Item Upgrade penceresi açık</b> olmalı (kapalıysa Başlat önce çıkan bildirimleri kapatıp örse tıklayarak açar), + kâğıdı çantada. Ajan çantadaki eşyaları soldan sağa sırayla alır; seviye seviye gider: önce hepsini bir üst seviyeye, sonra bir sonrakine; hedefe gelen ya da yanan eşya biter. Animasyonu kesmez, her denemede sonucu bekler. Giriş başına hak dolunca ("cannot") durur; çıkıp girdikten sonra örsü açıp yeniden başlatın. Panelden fare/klavye kullanılınca durur.</div>
+  <div style="color:var(--dim);margin:8px 0">Karakter örsün yanında, <b>Item Upgrade penceresi açık</b> olmalı (girişte çıkan posta / duyuru pencerelerini Başlat kendisi kapatır), + kâğıdı çantada. Ajan çantadaki eşyaları soldan sağa sırayla alır; seviye seviye gider: önce hepsini bir üst seviyeye, sonra bir sonrakine; hedefe gelen ya da yanan eşya biter. Animasyonu kesmez, her denemede sonucu bekler. Giriş başına hak dolunca ("cannot") durur; çıkıp girdikten sonra örsü açıp yeniden başlatın. Panelden fare/klavye kullanılınca durur.</div>
   <div style="display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:10px 0">
     <label style="display:inline-flex;gap:6px;align-items:center">Makine <select id="upgM"></select></label>
     <label style="display:inline-flex;gap:6px;align-items:center">Hedef + <input id="upgT" value="7" inputmode="numeric" style="width:40px"></label>
     <label style="display:inline-flex;gap:6px;align-items:center" title="Bu çalıştırmada en fazla kaç deneme (boş = sınırsız; oyunun giriş başı hakkı dolunca zaten durur)">En fazla <input id="upgMax" value="31" inputmode="numeric" style="width:40px"> deneme</label>
   </div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-    <button id="upgOpen" title="Açık bildirimleri kapatır ve örse tıklayıp + penceresini açar (basmaz)">Örsü aç</button><button id="upgGo" class="primary">Başlat</button><button id="upgStop">Durdur</button><button id="upgReset" title="Sayaçları ve atlanan kutuları sıfırla">Sayaçları sıfırla</button>
+    <button id="upgGo" class="primary">Başlat</button><button id="upgStop">Durdur</button><button id="upgReset" title="Sayaçları ve atlanan kutuları sıfırla">Sayaçları sıfırla</button>
     <span id="upgSt" style="color:var(--dim)"></span>
   </div>
   <div id="upgCnt" style="margin:10px 0;font-size:15px"></div>
@@ -2156,12 +2156,6 @@ setInterval(renderDrops, 60000);
     const c = cur(); if (!c) return;
     const r = await api(c.m, "/upgrade/run", { method: "POST", body: JSON.stringify({ target: +$("upgT").value || 7, max: +$("upgMax").value || 0 }) });
     $("upgSt").textContent = r.ok ? "başladı" : (await r.text()).trim();
-    setTimeout(poll, 800);
-  };
-  $("upgOpen").onclick = async () => {
-    const c = cur(); if (!c) return;
-    const r = await api(c.m, "/upgrade/run", { method: "POST", body: JSON.stringify({ open: true }) });
-    $("upgSt").textContent = r.ok ? "örs açılıyor" : (await r.text()).trim();
     setTimeout(poll, 800);
   };
   $("upgStop").onclick = async () => { const c = cur(); if (c) await api(c.m, "/upgrade/stop", { method: "POST" }); setTimeout(poll, 500); };
