@@ -137,6 +137,7 @@
   <button id="solo" title="Seçili makineyi büyüt / grid'e dön">Büyüt</button>
   <button id="lootBtn" title="Düşen eşyalar, eşya isim/değerleri ve kazanç">Kazanç</button>
   <button id="mktBtn" title="Pazar fiyat takibi: Sell/Buy, fark, saatlik değişim">Pazar</button>
+  <button id="upgBtn" title="Magic Anvil: çantadaki eşyaları sırayla hedef + seviyesine kadar basar">+ Bas</button>
   <button id="share" title="Makine listesini ortağına göndermek için kopyala / yapıştır">Liste</button>
   <button id="upd" title="İnternetteki son sürümü bütün makinelere kur (Shift+tık: exe dosyası seç)">Güncelle</button>
   <input type="file" id="updFile" accept=".exe" hidden>
@@ -166,6 +167,21 @@
   <div style="margin-bottom:6px;color:var(--dim)"><input type="checkbox" id="lootOnlyNew" checked style="width:auto;margin:0 4px 0 0;vertical-align:middle">Sadece isimsizleri göster · mavi çerçeveli simgeye tıkla: oyundaki bilgi kutusu (ad + satış fiyatı) görünür</div>
   <img id="lootTip" style="display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);max-width:92vw;max-height:86vh;z-index:10;border:2px solid var(--acc);border-radius:8px;cursor:zoom-out" onclick="this.style.display='none'">
   <div id="lootIcons" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:6px"></div>
+</dialog>
+<dialog id="upgDlg" style="width:min(640px,96vw);max-height:90vh;overflow:auto">
+  <div style="display:flex;gap:8px;align-items:center"><h3 style="margin:0;flex:1">⚒️ + Bas (Magic Anvil)</h3><button id="upgClose">Kapat</button></div>
+  <div style="color:var(--dim);margin:8px 0">Karakter örsün yanında, <b>Item Upgrade penceresi açık</b> olmalı, + kâğıdı çantada. Ajan çantadaki eşyaları soldan sağa sırayla alır; her eşyaya hedef seviyeye gelene ya da yanana kadar basar. Animasyonu kesmez, her denemede sonucu bekler. Giriş başına hak dolunca ("cannot") durur; çıkıp girdikten sonra örsü açıp yeniden başlatın. Panelden fare/klavye kullanılınca durur.</div>
+  <div style="display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:10px 0">
+    <label style="display:inline-flex;gap:6px;align-items:center">Makine <select id="upgM"></select></label>
+    <label style="display:inline-flex;gap:6px;align-items:center">Hedef + <input id="upgT" value="7" inputmode="numeric" style="width:40px"></label>
+    <label style="display:inline-flex;gap:6px;align-items:center" title="Bu çalıştırmada en fazla kaç deneme (boş = sınırsız; oyunun giriş başı hakkı dolunca zaten durur)">En fazla <input id="upgMax" value="31" inputmode="numeric" style="width:40px"> deneme</label>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <button id="upgGo" class="primary">Başlat</button><button id="upgStop">Durdur</button><button id="upgReset" title="Sayaçları ve atlanan kutuları sıfırla">Sayaçları sıfırla</button>
+    <span id="upgSt" style="color:var(--dim)"></span>
+  </div>
+  <div id="upgCnt" style="margin:10px 0;font-size:15px"></div>
+  <pre id="upgLog" style="background:#0003;padding:8px;border-radius:6px;max-height:300px;overflow:auto;font-size:12px;white-space:pre-wrap;margin:0"></pre>
 </dialog>
 <dialog id="mktDlg" style="width:min(1250px,97vw);max-height:92vh;overflow:auto">
   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
@@ -2109,6 +2125,44 @@ setInterval(renderDrops, 60000);
   setInterval(() => { if ($("mktDlg").open) poll(); }, 5000);
   setInterval(() => { const a = document.activeElement; if ($("mktDlg").open && !(a && $("mktSet").contains(a))) load(); }, 60000);
 })();
+// ---------- + Bas (Magic Anvil)
+(() => {
+  const H = m => ({ "X-Uplaj-Token": m.token, "Content-Type": "application/json" });
+  const api = (m, p, opt = {}) => fetch(apiBase(m) + p, { ...opt, headers: H(m) });
+  const cur = () => conns.find(c => String(c.m.id) === $("upgM").value);
+  async function poll(){
+    const c = cur(); if (!c) return;
+    try {
+      const r = await api(c.m, "/upgrade/status");
+      if (r.status === 404) { $("upgSt").textContent = "bu makinedeki ajan eski (+ Bas yok)"; return; }
+      const s = await r.json();
+      $("upgSt").textContent = (s.running ? "▶ " : "") + (s.status || "");
+      $("upgCnt").innerHTML = `Deneme <b>${s.tries}</b> · ✅ başarılı <b>${s.ok}</b> · ⚠️ başarısız <b>${s.fail}</b> · 🔥 yanan <b>${s.burned}</b>`;
+      const L = $("upgLog"), atEnd = L.scrollTop + L.clientHeight >= L.scrollHeight - 4;
+      L.textContent = (s.lines || []).join("\n");
+      if (atEnd) L.scrollTop = L.scrollHeight;
+    } catch (e) { $("upgSt").textContent = "bağlanılamadı"; }
+  }
+  $("upgBtn").onclick = () => {
+    stopCapture();
+    const sel = $("upgM"), was = sel.value || store.get("uplaj.upg.m") || "";
+    sel.innerHTML = conns.map(c => `<option value="${c.m.id}">${c.m.name}</option>`).join("");
+    if ([...sel.options].some(o => o.value === was)) sel.value = was;
+    $("upgDlg").showModal(); poll();
+  };
+  $("upgM").onchange = () => { store.set("uplaj.upg.m", $("upgM").value); poll(); };
+  $("upgClose").onclick = () => $("upgDlg").close();
+  $("upgGo").onclick = async () => {
+    const c = cur(); if (!c) return;
+    const r = await api(c.m, "/upgrade/run", { method: "POST", body: JSON.stringify({ target: +$("upgT").value || 7, max: +$("upgMax").value || 0 }) });
+    $("upgSt").textContent = r.ok ? "başladı" : (await r.text()).trim();
+    setTimeout(poll, 800);
+  };
+  $("upgStop").onclick = async () => { const c = cur(); if (c) await api(c.m, "/upgrade/stop", { method: "POST" }); setTimeout(poll, 500); };
+  $("upgReset").onclick = async () => { const c = cur(); if (c) await api(c.m, "/upgrade/status?reset=1", { method: "POST" }); poll(); };
+  setInterval(() => { if ($("upgDlg").open) poll(); }, 2000);
+})();
+
 </script>
 </body>
 </html>
