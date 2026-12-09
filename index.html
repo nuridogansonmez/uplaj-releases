@@ -186,8 +186,8 @@
 </dialog>
 <dialog id="vipDlg" style="width:min(760px,96vw);max-height:90vh;overflow:auto">
   <div style="display:flex;gap:8px;align-items:center"><h3 style="margin:0;flex:1">📦 VIP'e at</h3><button id="vipClose">Kapat</button></div>
-  <div style="color:var(--dim);margin:8px 0">Oto açık makinede çantada yazılan sayı kadar (ya da daha az) boş göz kalınca: envanterdeki <b>sandık</b> düğmesiyle VIP depo açılır, <b>Genie, Genie Hammer, Wolf, DC Flash, kırmızı pot, mana, yeşil yaprak, mavi taş, kırmızı kâğıt</b> dışındaki her şey sağ tıkla VIP'e atılır ve depo hemen kapanır. Çanta (Inventory) penceresi açık olmalı.</div>
-  <table style="width:100%;border-collapse:collapse"><thead><tr style="text-align:left;color:var(--dim)"><th>Makine</th><th>Oto</th><th>Boş göz ≤</th><th></th><th>Atılan</th><th>Son</th></tr></thead><tbody id="vipRows"></tbody></table>
+  <div style="color:var(--dim);margin:8px 0">Oto açık makinede çantada yazılan sayı kadar (ya da daha az) boş göz kalınca: envanterdeki <b>sandık</b> düğmesiyle VIP depo açılır, <b>Genie, Genie Hammer, Wolf, DC Flash, kırmızı pot, mana, yeşil yaprak, mavi taş, kırmızı kâğıt</b> dışındaki her şey sağ tıkla VIP'e atılır ve depo hemen kapanır. <b>Mana</b> işaretliyse çantadaki mana potu (Potion of Soul) "Mana &lt;" sayısının altına düşünce VIP'teki mana potuna sağ tıklanıp "Al" kadar alınır. Çanta (Inventory) penceresi açık olmalı.</div>
+  <table style="width:100%;border-collapse:collapse"><thead><tr style="text-align:left;color:var(--dim)"><th>Makine</th><th>Oto</th><th>Boş göz ≤</th><th></th><th>Mana</th><th>Mana &lt;</th><th>Al</th><th></th><th>Atılan</th><th>Son</th></tr></thead><tbody id="vipRows"></tbody></table>
 </dialog>
 <dialog id="mktDlg" style="width:min(1250px,97vw);max-height:92vh;overflow:auto">
   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
@@ -2142,6 +2142,10 @@ setInterval(renderDrops, 60000);
       <td><input type="checkbox" class="vAuto"></td>
       <td><input class="vMin" inputmode="numeric" style="width:36px"></td>
       <td><button class="vRun">Şimdi at</button></td>
+      <td><input type="checkbox" class="vMana" title="Mana potu azalınca VIP'ten al"></td>
+      <td><input class="vMMin" inputmode="numeric" style="width:40px"></td>
+      <td><input class="vMTake" inputmode="numeric" style="width:40px"></td>
+      <td><button class="vMRun">Mana al</button></td>
       <td class="vCnt" style="color:var(--dim)">–</td>
       <td class="vLast" style="color:var(--dim);font-size:12px"></td></tr>`).join("");
     for (const tr of $("vipRows").children) {
@@ -2149,6 +2153,10 @@ setInterval(renderDrops, 60000);
       const cfg = body => api(c.m, "/stash/config", { method: "POST", body: JSON.stringify(body) }).then(() => poll(tr, c));
       tr.querySelector(".vAuto").onchange = e => cfg({ auto: e.target.checked });
       tr.querySelector(".vMin").onchange = e => cfg({ min: +e.target.value || 3 });
+      tr.querySelector(".vMana").onchange = e => cfg({ mana: e.target.checked });
+      tr.querySelector(".vMMin").onchange = e => cfg({ manaMin: +e.target.value || 50 });
+      tr.querySelector(".vMTake").onchange = e => cfg({ manaTake: +e.target.value || 150 });
+      tr.querySelector(".vMRun").onclick = () => api(c.m, "/stash/mana", { method: "POST" }).then(() => setTimeout(() => poll(tr, c), 2500));
       tr.querySelector(".vRun").onclick = () => api(c.m, "/stash/run", { method: "POST" }).then(() => setTimeout(() => poll(tr, c), 1500));
       poll(tr, c);
     }
@@ -2161,6 +2169,11 @@ setInterval(renderDrops, 60000);
       const a = tr.querySelector(".vAuto"), mn = tr.querySelector(".vMin");
       if (document.activeElement !== a) a.checked = !!s.auto;
       if (document.activeElement !== mn) mn.value = s.min;
+      const ma = tr.querySelector(".vMana"), mm = tr.querySelector(".vMMin"), mt = tr.querySelector(".vMTake");
+      ma.disabled = mm.disabled = mt.disabled = s.manaMin === undefined;
+      if (document.activeElement !== ma) ma.checked = !!s.mana;
+      if (document.activeElement !== mm) mm.value = s.manaMin ?? "";
+      if (document.activeElement !== mt) mt.value = s.manaTake ?? "";
       tr.querySelector(".vCnt").textContent = `${s.moved} eşya / ${s.runs} kez` + (s.running ? " ▶" : "");
       tr.querySelector(".vLast").textContent = (s.lines || []).slice(-1)[0] || "";
     } catch (e) { tr.querySelector(".vLast").textContent = "bağlanılamadı"; }
