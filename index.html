@@ -2174,8 +2174,11 @@ setInterval(renderDrops, 60000);
       if (document.activeElement !== ma) ma.checked = !!s.mana;
       if (document.activeElement !== mm) mm.value = s.manaMin ?? "";
       if (document.activeElement !== mt) mt.value = s.manaTake ?? "";
-      tr.querySelector(".vCnt").textContent = `${s.moved} eşya / ${s.runs} kez` + (s.running ? " ▶" : "");
-      tr.querySelector(".vLast").textContent = (s.lines || []).slice(-1)[0] || "";
+      tr.querySelector(".vCnt").textContent = `${s.moved} eşya / ${s.runs} kez` + (s.vfree >= 0 ? ` · kasa ${s.vfree} boş` : "") + (s.running ? " ▶" : "");
+      const last = tr.querySelector(".vLast");
+      last.textContent = (s.full ? "⚠ VIP DOLU — kasayı boşalt, sonra Şimdi at · " : "") + ((s.lines || []).slice(-1)[0] || "");
+      last.style.color = s.full ? "#ff5a5a" : "";
+      last.style.fontWeight = s.full ? "700" : "";
     } catch (e) { tr.querySelector(".vLast").textContent = "bağlanılamadı"; }
   }
   $("vipBtn").onclick = () => { stopCapture(); $("vipDlg").showModal(); rows(); };
