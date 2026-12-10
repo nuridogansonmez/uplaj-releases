@@ -192,12 +192,20 @@
 </dialog>
 <dialog id="ptDlg" style="width:min(620px,96vw);max-height:90vh;overflow:auto">
   <div style="display:flex;gap:8px;align-items:center"><h3 style="margin:0;flex:1">👥 PT'ye al + slota çek</h3><button id="ptClose">Kapat</button></div>
-  <div style="color:var(--dim);margin:8px 0">Çeken makine <b>U → Friend</b> listesinde <b>yeşil noktalı</b> (oyunda, PT dışında) ilk kişiye <b>Request Party</b> der. Diğer makineler 90 sn boyunca gelen daveti <b>Confirm</b>'ler. Katılan kişi PT'nin en altına gelir; çeken o satıra tıklayıp <b>0</b>'a basar (ışınlama skili 0'da olmalı). Kişi slota gelince onun <b>Genie</b>'si başlatılır. Genie elle durdurulduysa 1 dk geçmeden başlamaz.</div>
+  <div style="color:var(--dim);margin:8px 0">Çeken makine <b>U → Friend</b> listesinde <b>yeşil noktalı</b> (oyunda, PT dışında) ilk kişiye <b>Request Party</b> der. Diğer makineler 90 sn boyunca gelen daveti <b>Confirm</b>'ler. Katılan kişi PT'nin en altına gelir; çeken o satıra tıklayıp <b>3</b>'e basar (ışınlama skili 3'te olmalı). Kişi slota gelince onun <b>Genie</b>'si başlatılır. Genie elle durdurulduysa 1 dk geçmeden başlamaz.</div>
   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
     <label>Çeken: <select id="ptSum"></select></label>
-    <label>Alınacak: <select id="ptTgt"><option value="">(ilk yeşil)</option></select></label>
     <button id="ptGo" class="primary">Başlat</button>
     <button id="ptStop">Durdur</button>
+  </div>
+  <div style="margin-top:12px;padding-top:10px;border-top:1px solid #fff2">
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <b style="flex:1">Otomatik (panel kapalıyken de çalışır)</b>
+      <button id="ptAutoOn" class="primary">Hepsinde aç</button>
+      <button id="ptAutoOff">Hepsinde kapat</button>
+    </div>
+    <div style="color:var(--dim);margin:6px 0;font-size:12px">Her makine daveti kendisi kabul eder, slota çekilince Genie'yi açar. Kendi isminin yanında <b>P</b> olan (PT başkanı) dakikada bir Friend listesinde Refresh'e basar, yeşil olanı PT'ye alır ve 3 ile çeker. Başkan DC olursa yeni başkan devralır.</div>
+    <div id="ptAutoSt" style="font-size:12px;line-height:1.6"></div>
   </div>
   <pre id="ptLog" style="margin-top:10px;max-height:300px;overflow:auto;font-size:12px;white-space:pre-wrap;background:#0003;padding:8px;border-radius:6px"></pre>
 </dialog>
@@ -2177,8 +2185,7 @@ setInterval(renderDrops, 60000);
       if (!armed.length) { log("hiçbir makinede yeni ajan yok"); return; }
       // 2) davet
       const before = await st(sum.m);
-      const tgt = $("ptTgt").value;
-      await post(sum.m, "/party/invite" + (tgt ? "?name=" + encodeURIComponent(tgt) : ""));
+      await post(sum.m, "/party/invite");
       log(`${sum.m.name}: arkadaş listesinden davet ediliyor…`);
       const si = await waitJob(sum.m, "davet", 30000);
       if (!si || si.invited <= (before ? before.invited : 0)) { log(`davet olmadı: ${lastLine(si)}`); return; }
@@ -2219,18 +2226,28 @@ setInterval(renderDrops, 60000);
     const cur = $("ptSum").value;
     $("ptSum").innerHTML = conns.map(c => `<option value="${c.m.id}">${String(c.m.name).replace(/[<>&"]/g, "")}</option>`).join("");
     if (cur) $("ptSum").value = cur;
-    loadNames();
+    autoStatus();
     $("ptDlg").showModal();
   };
-  async function loadNames() {
-    const sum = conns.find(c => String(c.m.id) === $("ptSum").value);
-    if (!sum) return;
-    const keep = $("ptTgt").value;
-    const l = await api(sum.m, "/party/names").then(r => r.ok ? r.json() : []).catch(() => []);
-    $("ptTgt").innerHTML = `<option value="">(ilk yeşil)</option>` + (l || []).map(n => `<option>${String(n).replace(/[<>&"]/g, "")}</option>`).join("");
-    if (keep) $("ptTgt").value = keep;
+  const esc = t => String(t).replace(/[<>&"]/g, "");
+  async function autoStatus() {
+    const rows = await Promise.all(conns.map(async c => {
+      const s = await st(c.m);
+      if (!s) return `<div>${esc(c.m.name)}: <span style="color:var(--dim)">yanıt yok</span></div>`;
+      if (!("auto" in s)) return `<div>${esc(c.m.name)}: <span style="color:var(--dim)">eski ajan</span></div>`;
+      const on = s.auto === "auto";
+      const last = (s.lines || []).filter(l => l.includes("oto:")).slice(-1)[0] || "";
+      return `<div>${esc(c.m.name)}: <b style="color:${on ? "#4c4" : "#999"}">${on ? "açık" : "kapalı"}</b> <span style="color:var(--dim)">${esc(last)}</span></div>`;
+    }));
+    $("ptAutoSt").innerHTML = rows.join("");
   }
-  $("ptSum").onchange = loadNames;
+  async function setAuto(role) {
+    await Promise.all(conns.map(c => api(c.m, "/party/auto?role=" + role, { method: "POST" }).catch(() => null)));
+    autoStatus();
+  }
+  $("ptAutoOn").onclick = () => setAuto("auto");
+  $("ptAutoOff").onclick = () => setAuto("off");
+  setInterval(() => { if ($("ptDlg").open) autoStatus(); }, 5000);
   $("ptClose").onclick = () => $("ptDlg").close();
   $("ptGo").onclick = () => { if (!busy) { $("ptLog").textContent = ""; run(); } };
   $("ptStop").onclick = () => { stopped = true; for (const c of conns) post(c.m, "/party/stop"); log("durduruldu"); };
