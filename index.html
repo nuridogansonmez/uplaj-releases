@@ -2174,38 +2174,33 @@ setInterval(renderDrops, 60000);
       await Promise.all(others.map(async c => { await post(c.m, "/party/reset"); const s = await post(c.m, "/party/arm"); if (s && s.armed) armed.push(c); }));
       log(`kabule hazır: ${armed.map(c => c.m.name).join(", ") || "yok"}`);
       if (!armed.length) { log("hiçbir makinede yeni ajan yok"); return; }
-      // 2) davet
-      const before = await st(sum.m);
-      await post(sum.m, "/party/invite");
-      log(`${sum.m.name}: arkadaş listesinden davet ediliyor…`);
-      const si = await waitJob(sum.m, "davet", 30000);
-      if (!si || si.invited <= (before ? before.invited : 0)) { log(`davet olmadı: ${lastLine(si)}`); return; }
-      log(lastLine(si));
-      // 3) kim kabul etti
-      let who = null;
-      for (let end = Date.now() + 20000; !who && Date.now() < end && !stopped; ) {
-        for (const c of armed) { const s = await st(c.m); if (s && s.accepted) { who = c; break; } }
-        if (!who) await sleep(700);
+      // 2) çeken: davet et, PT'ye girmesini bekle, 3'e bas (hepsi kendi içinde)
+      //    PT'ye alınan: daveti kabul eder, slota gelince Genie'yi kendisi başlatır
+      const r = await post(sum.m, "/party/pull");
+      if (!r || !r.running) { log(`${sum.m.name}: başlamadı — ${lastLine(r) || "yanıt yok"}`); return; }
+      log(`${sum.m.name}: davet ediliyor…`);
+      const seen = new Map();
+      const show = (name, s) => { for (const l of (s && s.lines) || []) { const k = name + l; if (!seen.has(k)) { seen.set(k, 1); log(`${name}: ${l.replace(/^\S+ /, "")}`); } } };
+      let who = null, sumDone = false;
+      for (let end = Date.now() + 120000; Date.now() < end && !stopped; ) {
+        const ss = await st(sum.m); show(sum.m.name, ss);
+        for (const c of armed) {
+          const s = await st(c.m); show(c.m.name, s);
+          if (s && s.accepted && !who) who = c;
+          if (s && s.moved && !sumDone) { sumDone = true; await post(sum.m, "/party/stop"); }
+          if (who === c && s && (s.genie === "on" || (s.moved && !s.armed))) {
+            log(s.genie === "on" ? `${c.m.name}: Genie çalışıyor ✔` : `${c.m.name}: slota geldi; Genie: ${s.genie || "?"}`);
+            return;
+          }
+        }
+        if (ss && !ss.running && !sumDone && !who) { log("davet tamamlanamadı"); return; }
+        if (ss && !ss.running && who && !sumDone) {
+          const s = await st(who.m);
+          if (!(s && s.moved)) { log(`${who.m.name} slota gelmedi (3'te ışınlama var mı?)`); return; }
+        }
+        await sleep(800);
       }
-      if (!who) { log("kimse daveti kabul etmedi (davet edilen yeni ajanlı makinelerden biri mi?)"); return; }
-      log(`${who.m.name} PT'ye girdi`);
-      await sleep(1500);
-      // 4) çek
-      await post(sum.m, "/party/summon");
-      log(`${sum.m.name}: son satır seçilip 0'a basılıyor…`);
-      let moved = false;
-      for (let end = Date.now() + 25000; !moved && Date.now() < end && !stopped; ) {
-        const s = await st(who.m); moved = !!(s && s.moved);
-        if (!moved) await sleep(700);
-      }
-      await post(sum.m, "/party/stop");
-      if (!moved) { log(`${who.m.name} yer değiştirmedi (0'da ışınlama skili var mı?)`); return; }
-      log(`${who.m.name} slota geldi`);
-      await sleep(1500);
-      // 5) Genie
-      await post(who.m, "/party/genie");
-      const sg = await waitJob(who.m, "genie", 15000);
-      log(sg && sg.genie === "on" ? `${who.m.name}: Genie çalışıyor ✔` : `${who.m.name}: ${lastLine(sg) || "Genie durumu okunamadı"}`);
+      log("süre doldu");
     } finally {
       busy = false; $("ptGo").disabled = false;
       for (const c of conns) post(c.m, "/party/stop");
