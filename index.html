@@ -1832,7 +1832,7 @@ setInterval(renderDrops, 60000);
   const esc = s => String(s).replace(/[<>&"]/g, ch => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[ch]);
   const ago = t => { const m = Math.round((Date.now() / 1000 - t) / 60); return m < 1 ? "az önce" : m < 60 ? m + " dk önce" : Math.floor(m / 60) + " sa " + (m % 60) + " dk önce"; };
   const H = m => ({ "X-Uplaj-Token": m.token, "Content-Type": "application/json" });
-  const api = (m, p, opt = {}) => fetch(apiBase(m) + p, { ...opt, headers: H(m) });
+  const api = (m, p, opt = {}) => fetch(apiBase(m) + p, { ...opt, headers: H(m), signal: AbortSignal.timeout(8000) });
   let cfgs = new Map(), stats = new Map(), recs = [];
   const low = () => Math.max(0, +String($("mktLow").value).replace(/\D/g, "") || 1000);
   $("mktItems").value = store.get("uplaj.mkt.items", "mirage dagger\niron impact");
@@ -2184,7 +2184,8 @@ setInterval(renderDrops, 60000);
       // 3) kim kabul etti
       let who = null;
       for (let end = Date.now() + 20000; !who && Date.now() < end && !stopped; ) {
-        for (const c of armed) { const s = await st(c.m); if (s && s.accepted) { who = c; break; } }
+        const ss = await Promise.all(armed.map(c => st(c.m)));
+        ss.forEach((s, i) => { if (!who && s && s.accepted) who = armed[i]; });
         if (!who) await sleep(700);
       }
       if (!who) { log("kimse daveti kabul etmedi (davet edilen yeni ajanlı makinelerden biri mi?)"); return; }
@@ -2204,7 +2205,7 @@ setInterval(renderDrops, 60000);
       await sleep(1500);
       // 5) Genie
       await post(who.m, "/party/genie");
-      const sg = await waitJob(who.m, "genie", 15000);
+      const sg = await waitJob(who.m, "genie", 90000);
       log(sg && sg.genie === "on" ? `${who.m.name}: Genie çalışıyor ✔` : `${who.m.name}: ${lastLine(sg) || "Genie durumu okunamadı"}`);
     } finally {
       busy = false; $("ptGo").disabled = false;
