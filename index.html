@@ -204,7 +204,7 @@
       <button id="ptAutoOn" class="primary">Hepsinde aç</button>
       <button id="ptAutoOff">Hepsinde kapat</button>
     </div>
-    <div style="color:var(--dim);margin:6px 0;font-size:12px">Her makine daveti kendisi kabul eder, slota çekilince Genie'yi açar. Kendi isminin yanında <b>P</b> olan (PT başkanı) dakikada bir Friend listesinde Refresh'e basar, yeşil olanı PT'ye alır ve 3 ile çeker. Başkan DC olursa yeni başkan devralır.</div>
+    <div style="color:var(--dim);margin:6px 0;font-size:12px">Her makine daveti kendisi kabul eder, slota çekilince Genie'yi açar. Kendi isminin yanında <b>P</b> olan (PT başkanı) 20 sn'de bir Friend listesinde Refresh'e basar, yeşil olanı PT'ye alır ve 3 ile çeker. Başkan DC olursa yeni başkan devralır.</div>
     <div id="ptAutoSt" style="font-size:12px;line-height:1.6"></div>
   </div>
   <pre id="ptLog" style="margin-top:10px;max-height:300px;overflow:auto;font-size:12px;white-space:pre-wrap;background:#0003;padding:8px;border-radius:6px"></pre>
@@ -2242,6 +2242,11 @@ setInterval(renderDrops, 60000);
     $("ptAutoSt").innerHTML = rows.join("");
   }
   async function setAuto(role) {
+    if (role === "auto") {
+      // başkan çektiği kişinin gelip gelmediğini onun ajanına sorar
+      const peers = JSON.stringify(conns.map(c => ({ url: apiBase(c.m), token: c.m.token })));
+      await Promise.all(conns.map(c => api(c.m, "/party/peers", { method: "POST", body: peers }).catch(() => null)));
+    }
     await Promise.all(conns.map(c => api(c.m, "/party/auto?role=" + role, { method: "POST" }).catch(() => null)));
     autoStatus();
   }
