@@ -2171,7 +2171,7 @@ setInterval(renderDrops, 60000);
       // 1) diğer makineler daveti kabule hazır
       const others = conns.filter(c => c !== sum);
       const armed = [];
-      await Promise.all(others.map(async c => { await post(c.m, "/party/reset"); const s = await post(c.m, "/party/arm"); if (s && s.armed) armed.push(c); }));
+      await Promise.all(others.map(async c => { await post(c.m, "/party/reset"); const s = await post(c.m, "/party/arm"); if (s && "armed" in s) armed.push(c); }));
       log(`kabule hazır: ${armed.map(c => c.m.name).join(", ") || "yok"}`);
       if (!armed.length) { log("hiçbir makinede yeni ajan yok"); return; }
       // 2) davet
@@ -2199,7 +2199,7 @@ setInterval(renderDrops, 60000);
         if (!moved) await sleep(700);
       }
       await post(sum.m, "/party/stop");
-      if (!moved) { log(`${who.m.name} yer değiştirmedi (0'da ışınlama skili var mı?)`); return; }
+      if (!moved) { log(`${who.m.name} yer değiştirmedi (3'te ışınlama skili var mı?)`); return; }
       log(`${who.m.name} slota geldi`);
       await sleep(1500);
       // 5) Genie
