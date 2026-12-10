@@ -195,6 +195,7 @@
   <div style="color:var(--dim);margin:8px 0">Çeken makine <b>U → Friend</b> listesinde <b>yeşil noktalı</b> (oyunda, PT dışında) ilk kişiye <b>Request Party</b> der. Diğer makineler 90 sn boyunca gelen daveti <b>Confirm</b>'ler. Katılan kişi PT'nin en altına gelir; çeken o satıra tıklayıp <b>0</b>'a basar (ışınlama skili 0'da olmalı). Kişi slota gelince onun <b>Genie</b>'si başlatılır. Genie elle durdurulduysa 1 dk geçmeden başlamaz.</div>
   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
     <label>Çeken: <select id="ptSum"></select></label>
+    <label>Alınacak: <select id="ptTgt"><option value="">(ilk yeşil)</option></select></label>
     <button id="ptGo" class="primary">Başlat</button>
     <button id="ptStop">Durdur</button>
   </div>
@@ -2176,7 +2177,8 @@ setInterval(renderDrops, 60000);
       if (!armed.length) { log("hiçbir makinede yeni ajan yok"); return; }
       // 2) davet
       const before = await st(sum.m);
-      await post(sum.m, "/party/invite");
+      const tgt = $("ptTgt").value;
+      await post(sum.m, "/party/invite" + (tgt ? "?name=" + encodeURIComponent(tgt) : ""));
       log(`${sum.m.name}: arkadaş listesinden davet ediliyor…`);
       const si = await waitJob(sum.m, "davet", 30000);
       if (!si || si.invited <= (before ? before.invited : 0)) { log(`davet olmadı: ${lastLine(si)}`); return; }
@@ -2217,8 +2219,18 @@ setInterval(renderDrops, 60000);
     const cur = $("ptSum").value;
     $("ptSum").innerHTML = conns.map(c => `<option value="${c.m.id}">${String(c.m.name).replace(/[<>&"]/g, "")}</option>`).join("");
     if (cur) $("ptSum").value = cur;
+    loadNames();
     $("ptDlg").showModal();
   };
+  async function loadNames() {
+    const sum = conns.find(c => String(c.m.id) === $("ptSum").value);
+    if (!sum) return;
+    const keep = $("ptTgt").value;
+    const l = await api(sum.m, "/party/names").then(r => r.ok ? r.json() : []).catch(() => []);
+    $("ptTgt").innerHTML = `<option value="">(ilk yeşil)</option>` + (l || []).map(n => `<option>${String(n).replace(/[<>&"]/g, "")}</option>`).join("");
+    if (keep) $("ptTgt").value = keep;
+  }
+  $("ptSum").onchange = loadNames;
   $("ptClose").onclick = () => $("ptDlg").close();
   $("ptGo").onclick = () => { if (!busy) { $("ptLog").textContent = ""; run(); } };
   $("ptStop").onclick = () => { stopped = true; for (const c of conns) post(c.m, "/party/stop"); log("durduruldu"); };
