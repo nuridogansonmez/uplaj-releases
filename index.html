@@ -138,6 +138,7 @@
   <button id="lootBtn" title="Düşen eşyalar, eşya isim/değerleri ve kazanç">Kazanç</button>
   <button id="mktBtn" title="Pazar fiyat takibi: Sell/Buy, fark, saatlik değişim">Pazar</button>
   <button id="vipBtn" title="Çanta dolmak üzereyken korunan eşyalar dışındakileri VIP depoya at">VIP</button>
+  <button id="ptBtn" title="PT dışında kalanı arkadaş listesinden davet et, slota çek, Genie başlat">PT</button>
   <button id="upgBtn" title="Magic Anvil: çantadaki eşyaları sırayla hedef + seviyesine kadar basar">+ Bas</button>
   <button id="share" title="Makine listesini ortağına göndermek için kopyala / yapıştır">Liste</button>
   <button id="upd" title="İnternetteki son sürümü bütün makinelere kur (Shift+tık: exe dosyası seç)">Güncelle</button>
@@ -188,6 +189,16 @@
   <div style="display:flex;gap:8px;align-items:center"><h3 style="margin:0;flex:1">📦 VIP'e at</h3><button id="vipClose">Kapat</button></div>
   <div style="color:var(--dim);margin:8px 0">Oto açık makinede çantada yazılan sayı kadar (ya da daha az) boş göz kalınca: envanterdeki <b>sandık</b> düğmesiyle VIP depo açılır, <b>Genie, Genie Hammer, Wolf, DC Flash, kırmızı pot, mana, yeşil yaprak, mavi taş, kırmızı kâğıt</b> dışındaki her şey sağ tıkla VIP'e atılır ve depo hemen kapanır. <b>Mana</b> işaretliyse çantadaki mana potu (Potion of Soul) "Mana &lt;" sayısının altına düşünce VIP'teki mana potuna sağ tıklanıp "Al" kadar alınır. Çanta (Inventory) penceresi açık olmalı.</div>
   <table style="width:100%;border-collapse:collapse"><thead><tr style="text-align:left;color:var(--dim)"><th>Makine</th><th>Oto</th><th>Boş göz ≤</th><th></th><th>Mana</th><th>Mana &lt;</th><th>Al</th><th></th><th>Atılan</th><th>Son</th></tr></thead><tbody id="vipRows"></tbody></table>
+</dialog>
+<dialog id="ptDlg" style="width:min(620px,96vw);max-height:90vh;overflow:auto">
+  <div style="display:flex;gap:8px;align-items:center"><h3 style="margin:0;flex:1">👥 PT'ye al + slota çek</h3><button id="ptClose">Kapat</button></div>
+  <div style="color:var(--dim);margin:8px 0">Çeken makine <b>U → Friend</b> listesinde <b>yeşil noktalı</b> (oyunda, PT dışında) ilk kişiye <b>Request Party</b> der. Diğer makineler 90 sn boyunca gelen daveti <b>Confirm</b>'ler. Katılan kişi PT'nin en altına gelir; çeken o satıra tıklayıp <b>0</b>'a basar (ışınlama skili 0'da olmalı). Kişi slota gelince onun <b>Genie</b>'si başlatılır. Genie elle durdurulduysa 1 dk geçmeden başlamaz.</div>
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <label>Çeken: <select id="ptSum"></select></label>
+    <button id="ptGo" class="primary">Başlat</button>
+    <button id="ptStop">Durdur</button>
+  </div>
+  <pre id="ptLog" style="margin-top:10px;max-height:300px;overflow:auto;font-size:12px;white-space:pre-wrap;background:#0003;padding:8px;border-radius:6px"></pre>
 </dialog>
 <dialog id="mktDlg" style="width:min(1250px,97vw);max-height:92vh;overflow:auto">
   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
@@ -2130,6 +2141,86 @@ setInterval(renderDrops, 60000);
   $("mktOnlyOpp").onchange = render;
   setInterval(() => { if ($("mktDlg").open) poll(); }, 5000);
   setInterval(() => { const a = document.activeElement; if ($("mktDlg").open && !(a && $("mktSet").contains(a))) load(); }, 60000);
+})();
+// ---------- PT'ye al + slota çek + Genie
+(() => {
+  const H = m => ({ "X-Uplaj-Token": m.token, "Content-Type": "application/json" });
+  const api = (m, p, opt = {}) => fetch(apiBase(m) + p, { ...opt, headers: H(m) });
+  const post = (m, p) => api(m, p, { method: "POST" }).then(r => r.ok ? r.json() : null).catch(() => null);
+  const st = m => api(m, "/party/status").then(r => r.ok ? r.json() : null).catch(() => null);
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  let stopped = false, busy = false;
+  const log = t => { const el = $("ptLog"); el.textContent += new Date().toLocaleTimeString("tr-TR") + " " + t + "\n"; el.scrollTop = el.scrollHeight; };
+  const lastLine = s => (s && s.lines && s.lines.length) ? s.lines[s.lines.length - 1] : "";
+  async function waitJob(m, what, ms) {
+    const end = Date.now() + ms;
+    await sleep(600);
+    while (Date.now() < end && !stopped) {
+      const s = await st(m);
+      if (s && !s.running) return s;
+      await sleep(700);
+    }
+    return null;
+  }
+  async function run() {
+    const sid = $("ptSum").value;
+    const sum = conns.find(c => String(c.m.id) === sid);
+    if (!sum) return;
+    busy = true; stopped = false; $("ptGo").disabled = true;
+    try {
+      // 1) diğer makineler daveti kabule hazır
+      const others = conns.filter(c => c !== sum);
+      const armed = [];
+      await Promise.all(others.map(async c => { await post(c.m, "/party/reset"); const s = await post(c.m, "/party/arm"); if (s && s.armed) armed.push(c); }));
+      log(`kabule hazır: ${armed.map(c => c.m.name).join(", ") || "yok"}`);
+      if (!armed.length) { log("hiçbir makinede yeni ajan yok"); return; }
+      // 2) davet
+      const before = await st(sum.m);
+      await post(sum.m, "/party/invite");
+      log(`${sum.m.name}: arkadaş listesinden davet ediliyor…`);
+      const si = await waitJob(sum.m, "davet", 30000);
+      if (!si || si.invited <= (before ? before.invited : 0)) { log(`davet olmadı: ${lastLine(si)}`); return; }
+      log(lastLine(si));
+      // 3) kim kabul etti
+      let who = null;
+      for (let end = Date.now() + 20000; !who && Date.now() < end && !stopped; ) {
+        for (const c of armed) { const s = await st(c.m); if (s && s.accepted) { who = c; break; } }
+        if (!who) await sleep(700);
+      }
+      if (!who) { log("kimse daveti kabul etmedi (davet edilen yeni ajanlı makinelerden biri mi?)"); return; }
+      log(`${who.m.name} PT'ye girdi`);
+      await sleep(1500);
+      // 4) çek
+      await post(sum.m, "/party/summon");
+      log(`${sum.m.name}: son satır seçilip 0'a basılıyor…`);
+      let moved = false;
+      for (let end = Date.now() + 25000; !moved && Date.now() < end && !stopped; ) {
+        const s = await st(who.m); moved = !!(s && s.moved);
+        if (!moved) await sleep(700);
+      }
+      await post(sum.m, "/party/stop");
+      if (!moved) { log(`${who.m.name} yer değiştirmedi (0'da ışınlama skili var mı?)`); return; }
+      log(`${who.m.name} slota geldi`);
+      await sleep(1500);
+      // 5) Genie
+      await post(who.m, "/party/genie");
+      const sg = await waitJob(who.m, "genie", 15000);
+      log(sg && sg.genie === "on" ? `${who.m.name}: Genie çalışıyor ✔` : `${who.m.name}: ${lastLine(sg) || "Genie durumu okunamadı"}`);
+    } finally {
+      busy = false; $("ptGo").disabled = false;
+      for (const c of conns) post(c.m, "/party/stop");
+    }
+  }
+  $("ptBtn").onclick = () => {
+    stopCapture();
+    const cur = $("ptSum").value;
+    $("ptSum").innerHTML = conns.map(c => `<option value="${c.m.id}">${String(c.m.name).replace(/[<>&"]/g, "")}</option>`).join("");
+    if (cur) $("ptSum").value = cur;
+    $("ptDlg").showModal();
+  };
+  $("ptClose").onclick = () => $("ptDlg").close();
+  $("ptGo").onclick = () => { if (!busy) { $("ptLog").textContent = ""; run(); } };
+  $("ptStop").onclick = () => { stopped = true; for (const c of conns) post(c.m, "/party/stop"); log("durduruldu"); };
 })();
 // ---------- VIP'e at
 (() => {
