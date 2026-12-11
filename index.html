@@ -138,6 +138,7 @@
   <button id="lootBtn" title="Düşen eşyalar, eşya isim/değerleri ve kazanç">Kazanç</button>
   <button id="mktBtn" title="Pazar fiyat takibi: Sell/Buy, fark, saatlik değişim">Pazar</button>
   <button id="vipBtn" title="Çanta dolmak üzereyken korunan eşyalar dışındakileri VIP depoya at">VIP</button>
+  <button id="sellBtn" title="Çantadaki silah/zırhları yanındaki satıcıya sat (Town yok, slota dönüş yok)">Sat</button>
   <button id="ptBtn" title="PT dışında kalanı arkadaş listesinden davet et, slota çek, Genie başlat">PT</button>
   <button id="upgBtn" title="Magic Anvil: çantadaki eşyaları sırayla hedef + seviyesine kadar basar">+ Bas</button>
   <button id="share" title="Makine listesini ortağına göndermek için kopyala / yapıştır">Liste</button>
@@ -188,7 +189,12 @@
 <dialog id="vipDlg" style="width:min(760px,96vw);max-height:90vh;overflow:auto">
   <div style="display:flex;gap:8px;align-items:center"><h3 style="margin:0;flex:1">📦 VIP'e at</h3><button id="vipClose">Kapat</button></div>
   <div style="color:var(--dim);margin:8px 0">Oto açık makinede çantada yazılan sayı kadar (ya da daha az) boş göz kalınca: envanterdeki <b>sandık</b> düğmesiyle VIP depo açılır, <b>Genie, Genie Hammer, Wolf, DC Flash, kırmızı pot, mana, yeşil yaprak, mavi taş, kırmızı kâğıt</b> dışındaki her şey sağ tıkla VIP'e atılır ve depo hemen kapanır. <b>Mana</b> işaretliyse çantadaki mana potu (Potion of Soul) "Mana &lt;" sayısının altına düşünce VIP'teki mana potuna sağ tıklanıp "Al" kadar alınır. Çanta (Inventory) penceresi açık olmalı.</div>
-  <table style="width:100%;border-collapse:collapse"><thead><tr style="text-align:left;color:var(--dim)"><th>Makine</th><th>Oto</th><th>Boş göz ≤</th><th></th><th>Mana</th><th>Mana &lt;</th><th>Al</th><th></th><th>Atılan</th><th>Son</th></tr></thead><tbody id="vipRows"></tbody></table>
+  <table style="width:100%;border-collapse:collapse"><thead><tr style="text-align:left;color:var(--dim)"><th>Makine</th><th>Oto</th><th>Boş göz ≤</th><th></th><th>Mana</th><th>Mana &lt;</th><th>Al</th><th></th><th title="Çantada bundan fazla mana birikince fazlasını VIP'e atar (voucher)">Fazla manayı VIP'e at, çantada bırak</th><th>Atılan</th><th>Son</th></tr></thead><tbody id="vipRows"></tbody></table>
+</dialog>
+<dialog id="sellDlg" style="width:min(720px,96vw);max-height:90vh;overflow:auto">
+  <div style="display:flex;gap:8px;align-items:center"><h3 style="margin:0;flex:1">💰 Sat</h3><button id="sellAll">Hepsine sat</button><button id="sellStopAll">Hepsini durdur</button><button id="sellClose">Kapat</button></div>
+  <div style="color:var(--dim);margin:8px 0">Çarı satıcının (Ruber) yanına götür, <b>Sat</b>'a bas: VIP'i olan VIP'teki satılıkları alıp satar, olmayan çantadakini satar (+'lı silah/zırh); pot, malzeme ve saklananlar satılmaz (satıştan önce envanterde görülen gözlere dokunulmaz). Town atmaz, slota dönmez. Envanter açık olmalı. <b>Oto</b>: çanta dolunca kendisi Town → satış → slota dönüş yapar.</div>
+  <table style="width:100%;border-collapse:collapse"><thead><tr style="text-align:left;color:var(--dim)"><th>Makine</th><th></th><th>Oto</th><th>Son</th></tr></thead><tbody id="sellRows"></tbody></table>
 </dialog>
 <dialog id="ptDlg" style="width:min(620px,96vw);max-height:90vh;overflow:auto">
   <div style="display:flex;gap:8px;align-items:center"><h3 style="margin:0;flex:1">👥 PT'ye al + slota çek</h3><button id="ptClose">Kapat</button></div>
@@ -2271,7 +2277,8 @@ setInterval(renderDrops, 60000);
       <td><input type="checkbox" class="vMana" title="Mana potu azalınca VIP'ten al"></td>
       <td><input class="vMMin" inputmode="numeric" style="width:40px"></td>
       <td><input class="vMTake" inputmode="numeric" style="width:40px"></td>
-      <td><button class="vMRun">Mana al</button></td>
+      <td><button class="vMRun">Mana al</button> <button class="vSell" title="VIP'teki silah/zırhları (+3'lü düşenler) en yakın satıcıya (Ruber) satar; adetli eşyalar ve saklananlar satılmaz">Sat</button></td>
+      <td style="white-space:nowrap"><input type="checkbox" class="vPut" title="Çantada bu sayıdan fazla mana varsa fazlasını VIP'e at"> <input class="vKeep" inputmode="numeric" style="width:44px"></td>
       <td class="vCnt" style="color:var(--dim)">–</td>
       <td class="vLast" style="color:var(--dim);font-size:12px"></td></tr>`).join("");
     for (const tr of $("vipRows").children) {
@@ -2280,10 +2287,16 @@ setInterval(renderDrops, 60000);
       tr.querySelector(".vAuto").onchange = e => cfg({ auto: e.target.checked });
       tr.querySelector(".vMin").onchange = e => cfg({ min: +e.target.value || 3 });
       tr.querySelector(".vMana").onchange = e => cfg({ mana: e.target.checked });
+      tr.querySelector(".vPut").onchange = e => cfg({ manaPut: e.target.checked });
+      tr.querySelector(".vKeep").onchange = e => cfg({ manaKeep: +e.target.value || 1000 });
       tr.querySelector(".vMMin").onchange = e => cfg({ manaMin: +e.target.value || 50 });
       tr.querySelector(".vMTake").onchange = e => cfg({ manaTake: +e.target.value || 150 });
       tr.querySelector(".vMRun").onclick = () => api(c.m, "/stash/mana", { method: "POST" }).then(() => setTimeout(() => poll(tr, c), 2500));
       tr.querySelector(".vRun").onclick = () => api(c.m, "/stash/run", { method: "POST" }).then(() => setTimeout(() => poll(tr, c), 1500));
+      tr.querySelector(".vSell").onclick = () => {
+        if (!confirm(c.m.name + ": VIP'teki silah/zırhlar satıcıya satılsın mı? (Satıcının yanında dur; yanlış satılan 3 gün Kaishan'dan geri alınabilir)")) return;
+        api(c.m, "/stash/sell", { method: "POST" }).then(() => setTimeout(() => poll(tr, c), 2500));
+      };
       poll(tr, c);
     }
   }
@@ -2300,6 +2313,10 @@ setInterval(renderDrops, 60000);
       if (document.activeElement !== ma) ma.checked = !!s.mana;
       if (document.activeElement !== mm) mm.value = s.manaMin ?? "";
       if (document.activeElement !== mt) mt.value = s.manaTake ?? "";
+      const pu = tr.querySelector(".vPut"), kp = tr.querySelector(".vKeep");
+      pu.disabled = kp.disabled = s.manaKeep === undefined;
+      if (document.activeElement !== pu) pu.checked = !!s.manaPut;
+      if (document.activeElement !== kp) kp.value = s.manaKeep ?? "";
       tr.querySelector(".vCnt").textContent = `${s.moved} eşya / ${s.runs} kez` + (s.vfree >= 0 ? ` · kasa ${s.vfree} boş` : "") + (s.running ? " ▶" : "");
       const last = tr.querySelector(".vLast");
       last.textContent = (s.full ? "⚠ VIP DOLU — kasayı boşalt, sonra Şimdi at · " : "") + ((s.lines || []).slice(-1)[0] || "");
@@ -2313,6 +2330,46 @@ setInterval(renderDrops, 60000);
     if (!$("vipDlg").open) return;
     for (const tr of $("vipRows").children) { const c = conns.find(x => String(x.m.id) === tr.dataset.id); if (c) poll(tr, c); }
   }, 3000);
+})();
+// ---------- Sat (elle, yanındaki satıcıya)
+(() => {
+  const H = m => ({ "X-Uplaj-Token": m.token, "Content-Type": "application/json" });
+  const api = (m, p, opt = {}) => fetch(apiBase(m) + p, { ...opt, headers: H(m) });
+  const esc = t => String(t).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+  const sell = (tr, c) => api(c.m, "/stash/sell?step=here", { method: "POST" }).then(() => setTimeout(() => poll(tr, c), 1500));
+  const stop = (tr, c) => api(c.m, "/stash/stop", { method: "POST" }).then(() => setTimeout(() => poll(tr, c), 1000));
+  function rows(){
+    $("sellRows").innerHTML = conns.map(c => `<tr data-id="${c.m.id}" style="border-top:1px solid #fff2">
+      <td style="padding:6px 4px"><b>${esc(c.m.name)}</b></td>
+      <td style="white-space:nowrap"><button class="sSell">Sat</button> <button class="sStop">Durdur</button></td>
+      <td><input type="checkbox" class="sAuto" title="Çanta dolunca kendisi Town → satış → slota dönüş"></td>
+      <td class="sLast" style="color:var(--dim);font-size:12px"></td></tr>`).join("");
+    for (const tr of $("sellRows").children) {
+      const c = conns.find(x => String(x.m.id) === tr.dataset.id); if (!c) continue;
+      tr.querySelector(".sSell").onclick = () => sell(tr, c);
+      tr.querySelector(".sStop").onclick = () => stop(tr, c);
+      tr.querySelector(".sAuto").onchange = e => api(c.m, "/stash/config", { method: "POST", body: JSON.stringify({ sell: e.target.checked }) }).then(() => poll(tr, c));
+      poll(tr, c);
+    }
+  }
+  async function poll(tr, c){
+    const last = tr.querySelector(".sLast");
+    try {
+      const r = await api(c.m, "/stash/status");
+      if (r.status === 404) { last.textContent = "ajan eski (güncelle)"; return; }
+      const s = await r.json();
+      const a = tr.querySelector(".sAuto");
+      a.disabled = s.sell === undefined;
+      if (document.activeElement !== a) a.checked = !!s.sell;
+      last.textContent = (s.running ? "▶ " : "") + ((s.lines || []).slice(-1)[0] || "");
+    } catch (e) { last.textContent = "bağlanılamadı"; }
+  }
+  const each = f => { for (const tr of $("sellRows").children) { const c = conns.find(x => String(x.m.id) === tr.dataset.id); if (c) f(tr, c); } };
+  $("sellBtn").onclick = () => { stopCapture(); $("sellDlg").showModal(); rows(); };
+  $("sellClose").onclick = () => $("sellDlg").close();
+  $("sellAll").onclick = () => { if (confirm("Bütün makinelerde çanta yanındaki satıcıya satılsın mı?")) each(sell); };
+  $("sellStopAll").onclick = () => each(stop);
+  setInterval(() => { if ($("sellDlg").open) each(poll); }, 3000);
 })();
 // ---------- + Bas (Magic Anvil)
 (() => {
