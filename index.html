@@ -194,7 +194,7 @@
 <dialog id="sellDlg" style="width:min(720px,96vw);max-height:90vh;overflow:auto">
   <div style="display:flex;gap:8px;align-items:center"><h3 style="margin:0;flex:1">💰 Sat</h3><button id="sellAll">Hepsine sat</button><button id="sellStopAll">Hepsini durdur</button><button id="sellClose">Kapat</button></div>
   <div style="color:var(--dim);margin:8px 0">Çarı satıcının (Ruber) yanına götür, <b>Sat</b>'a bas: VIP'i olan VIP'teki satılıkları alıp satar, olmayan çantadakini satar (+'lı silah/zırh); pot, malzeme ve saklananlar satılmaz (satıştan önce envanterde görülen gözlere dokunulmaz). Town atmaz, slota dönmez. Envanter açık olmalı. <b>Oto</b>: çanta dolunca kendisi Town → satış → slota dönüş yapar.</div>
-  <table style="width:100%;border-collapse:collapse"><thead><tr style="text-align:left;color:var(--dim)"><th>Makine</th><th></th><th>Oto</th><th>Son</th></tr></thead><tbody id="sellRows"></tbody></table>
+  <table style="width:100%;border-collapse:collapse"><thead><tr style="text-align:left;color:var(--dim)"><th>Makine</th><th></th><th>Oto</th><th title="Bekçi: slotta durur, avlanmaz; satıştan dönen arkadaşlarını çeker. Bekçi değilse saldırgan: kendi bekçisi yoksa/meşgulse o da çeker.">Bekçi</th><th>Son</th></tr></thead><tbody id="sellRows"></tbody></table>
 </dialog>
 <dialog id="ptDlg" style="width:min(620px,96vw);max-height:90vh;overflow:auto">
   <div style="display:flex;gap:8px;align-items:center"><h3 style="margin:0;flex:1">👥 PT'ye al + slota çek</h3><button id="ptClose">Kapat</button></div>
@@ -2349,12 +2349,14 @@ setInterval(renderDrops, 60000);
       <td style="padding:6px 4px"><b>${esc(c.m.name)}</b></td>
       <td style="white-space:nowrap"><button class="sSell">Sat</button> <button class="sStop">Durdur</button></td>
       <td><input type="checkbox" class="sAuto" title="Çanta dolunca kendisi Town → satış → slota dönüş"></td>
+      <td><input type="checkbox" class="sGuard" title="Bekçi (işaretsiz: saldırgan)"></td>
       <td class="sLast" style="color:var(--dim);font-size:12px"></td></tr>`).join("");
     for (const tr of $("sellRows").children) {
       const c = conns.find(x => String(x.m.id) === tr.dataset.id); if (!c) continue;
       tr.querySelector(".sSell").onclick = () => sell(tr, c);
       tr.querySelector(".sStop").onclick = () => stop(tr, c);
       tr.querySelector(".sAuto").onchange = e => api(c.m, "/stash/config", { method: "POST", body: JSON.stringify({ sell: e.target.checked }) }).then(() => poll(tr, c));
+      tr.querySelector(".sGuard").onchange = e => api(c.m, "/stash/config", { method: "POST", body: JSON.stringify({ guard: e.target.checked }) }).then(() => poll(tr, c));
       poll(tr, c);
     }
   }
@@ -2367,6 +2369,9 @@ setInterval(renderDrops, 60000);
       const a = tr.querySelector(".sAuto");
       a.disabled = s.sell === undefined;
       if (document.activeElement !== a) a.checked = !!s.sell;
+      const g = tr.querySelector(".sGuard");
+      g.disabled = s.guard === undefined;
+      if (document.activeElement !== g) g.checked = !!s.guard;
       last.textContent = (s.running ? "▶ " : "") + ((s.lines || []).slice(-1)[0] || "");
     } catch (e) { last.textContent = "bağlanılamadı"; }
   }
