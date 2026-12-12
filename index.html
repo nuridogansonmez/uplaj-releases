@@ -189,7 +189,7 @@
 <dialog id="vipDlg" style="width:min(760px,96vw);max-height:90vh;overflow:auto">
   <div style="display:flex;gap:8px;align-items:center"><h3 style="margin:0;flex:1">📦 VIP'e at</h3><button id="vipClose">Kapat</button></div>
   <div style="color:var(--dim);margin:8px 0">Oto açık makinede çantada yazılan sayı kadar (ya da daha az) boş göz kalınca: envanterdeki <b>sandık</b> düğmesiyle VIP depo açılır, <b>Genie, Genie Hammer, Wolf, DC Flash, kırmızı pot, mana, yeşil yaprak, mavi taş, kırmızı kâğıt</b> dışındaki her şey sağ tıkla VIP'e atılır ve depo hemen kapanır. <b>Mana</b> işaretliyse çantadaki mana potu (Potion of Soul) "Mana &lt;" sayısının altına düşünce VIP'teki mana potuna sağ tıklanıp "Al" kadar alınır. Çanta (Inventory) penceresi açık olmalı.</div>
-  <table style="width:100%;border-collapse:collapse"><thead><tr style="text-align:left;color:var(--dim)"><th>Makine</th><th>Oto</th><th>Boş göz ≤</th><th></th><th>Mana</th><th>Mana &lt;</th><th>Al</th><th></th><th title="Çantada bundan fazla mana birikince fazlasını VIP'e atar (voucher)">Fazla manayı VIP'e at, çantada bırak</th><th>Atılan</th><th>Son</th></tr></thead><tbody id="vipRows"></tbody></table>
+  <table style="width:100%;border-collapse:collapse"><thead><tr style="text-align:left;color:var(--dim)"><th>Makine</th><th title="İşaretliyse program bu makinede hiçbir şeye dokunmaz: VIP, satış, HP/mana, envanter/Genie bekçisi, PT otomatiği, ölüm akışı, çekme istekleri durur. Ayarlar silinmez; tiki kaldırınca hepsi devam eder.">Elle oyna</th><th>Oto</th><th>Boş göz ≤</th><th></th><th>Mana</th><th>Mana &lt;</th><th>Al</th><th></th><th title="Çantada bundan fazla mana birikince fazlasını VIP'e atar (voucher)">Fazla manayı VIP'e at, çantada bırak</th><th>Atılan</th><th>Son</th></tr></thead><tbody id="vipRows"></tbody></table>
 </dialog>
 <dialog id="sellDlg" style="width:min(720px,96vw);max-height:90vh;overflow:auto">
   <div style="display:flex;gap:8px;align-items:center"><h3 style="margin:0;flex:1">💰 Sat</h3><button id="sellAll">Hepsine sat</button><button id="sellStopAll">Hepsini durdur</button><button id="sellClose">Kapat</button></div>
@@ -2271,6 +2271,7 @@ setInterval(renderDrops, 60000);
   function rows(){
     $("vipRows").innerHTML = conns.map(c => `<tr data-id="${c.m.id}" style="border-top:1px solid #fff2">
       <td style="padding:6px 4px"><b>${esc(c.m.name)}</b></td>
+      <td><input type="checkbox" class="vManual" title="Elle oyna: program bu makinede hiçbir şeye dokunmaz"></td>
       <td><input type="checkbox" class="vAuto"></td>
       <td><input class="vMin" inputmode="numeric" style="width:36px"></td>
       <td><button class="vRun">Şimdi at</button></td>
@@ -2285,6 +2286,7 @@ setInterval(renderDrops, 60000);
       const c = conns.find(x => String(x.m.id) === tr.dataset.id); if (!c) continue;
       const cfg = body => api(c.m, "/stash/config", { method: "POST", body: JSON.stringify(body) }).then(() => poll(tr, c));
       tr.querySelector(".vAuto").onchange = e => cfg({ auto: e.target.checked });
+      tr.querySelector(".vManual").onchange = e => api(c.m, "/manual?on=" + (e.target.checked ? 1 : 0), { method: "POST" }).then(() => poll(tr, c));
       tr.querySelector(".vMin").onchange = e => cfg({ min: +e.target.value || 3 });
       tr.querySelector(".vMana").onchange = e => cfg({ mana: e.target.checked });
       tr.querySelector(".vPut").onchange = e => cfg({ manaPut: e.target.checked });
@@ -2306,6 +2308,10 @@ setInterval(renderDrops, 60000);
       if (r.status === 404) { tr.querySelector(".vLast").textContent = "ajan eski (güncelle)"; tr.querySelector(".vAuto").disabled = true; return; }
       const s = await r.json();
       const a = tr.querySelector(".vAuto"), mn = tr.querySelector(".vMin");
+      const man = tr.querySelector(".vManual");
+      man.disabled = s.manual === undefined;
+      if (document.activeElement !== man) man.checked = !!s.manual;
+      tr.style.background = s.manual ? "#ff5a5a22" : "";
       if (document.activeElement !== a) a.checked = !!s.auto;
       if (document.activeElement !== mn) mn.value = s.min;
       const ma = tr.querySelector(".vMana"), mm = tr.querySelector(".vMMin"), mt = tr.querySelector(".vMTake");
