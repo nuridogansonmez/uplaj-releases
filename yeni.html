@@ -1,0 +1,2115 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>uplaj panel</title>
+<style>
+  :root { --bg:#0d0f13; --panel:#161920; --panel2:#1d212a; --line:#272c38; --text:#e7e9ef; --dim:#8b93a7; --ok:#3ecf8e; --warn:#f5a524; --bad:#f2555a; --acc:#5b8cff; }
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
+  body { margin:0; background:var(--bg); color:var(--text); font:13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; display:flex; flex-direction:column; overflow:hidden; }
+  header { display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding:8px 12px; border-bottom:1px solid var(--line); background:var(--panel); flex:none; }
+  header b { font-size:15px; margin-right:6px; letter-spacing:.02em; }
+  .sp { flex:1; }
+  input, button, select { background:#0b0d11; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:5px 9px; font:inherit; }
+  button { cursor:pointer; white-space:nowrap; } button:hover { border-color:#3a4152; }
+  button.primary { background:var(--acc); border-color:var(--acc); color:#fff; }
+  label.chk { display:flex; gap:5px; align-items:center; color:var(--dim); }
+  #hint { color:var(--dim); font-size:12px; padding:4px 12px; border-bottom:1px solid var(--line); flex:none; }
+  #hint kbd { background:var(--panel2); border:1px solid var(--line); border-radius:4px; padding:0 4px; font:11px ui-monospace, Menlo, monospace; }
+
+  #grid { flex:1; min-height:0; display:grid; gap:8px; padding:8px; grid-template-columns:repeat(auto-fit, minmax(340px, 1fr)); grid-auto-rows:minmax(0, 1fr); overflow:auto; }
+  body.solo #grid { grid-template-columns: 1fr 240px; grid-template-rows: repeat(var(--srows, 6), minmax(0,1fr)); }
+  body.solo .tile:not(.active) { min-height:0; }
+  .slot { display:none; }
+  /* Büyüt modunda sağdaki küçükler: sadece isim + ms (butonlar/ayrıntılar büyükte) */
+  body.solo .tile:not(.active) .bar .pill:not(.p-rtt):not(.p-game):not(.p-bag):not(.p-it), body.solo .tile:not(.active) .bar button { display:none !important; }
+  body.solo .tile:not(.active) .bar { cursor:pointer; }
+  /* Sekmeli görünüm */
+  #tabbar { display:none; gap:4px; padding:6px 8px 0; flex:none; overflow-x:auto; border-bottom:1px solid var(--line); }
+  body.tabs #tabbar { display:flex; }
+  #tabbar button { border-bottom-left-radius:0; border-bottom-right-radius:0; border-bottom:none; display:flex; gap:6px; align-items:center; padding:6px 12px; }
+  #tabbar button.on { background:var(--panel2); border-color:var(--acc); color:#fff; }
+  #tabbar .ms { font:11px ui-monospace, Menlo, monospace; color:var(--dim); }
+  #tabbar .ms.bad { color:var(--bad); } #tabbar .ms.warn { color:var(--warn); } #tabbar .ms.ok { color:var(--ok); }
+  body.tabs #grid { grid-template-columns:1fr; grid-template-rows:minmax(0,1fr); grid-auto-rows:0; }
+  body.tabs .tile:not(.active) { display:none; }
+  body.tabs #solo, body.tabs #pager { display:none !important; }
+  body.solo .slot { display:flex; align-items:center; justify-content:center; border:2px dashed var(--acc); border-radius:8px; color:var(--dim); font-size:12px; text-align:center; padding:4px; }
+  @media (max-width: 800px) { body.solo #grid { grid-template-columns:1fr; grid-template-rows:auto; } body.solo .tile:not(.active){ display:none; } }
+
+  .tile { position:relative; background:#000; border:2px solid var(--line); border-radius:8px; overflow:hidden; min-height:160px; display:flex; flex-direction:column; }
+  .tile.active { border-color:var(--acc); }
+  .tile.capture { border-color:var(--ok); box-shadow:0 0 0 1px var(--ok) inset; }
+  .tile video { width:100%; flex:1; min-height:0; object-fit:contain; background:#000; display:block; outline:none; }
+  .tile.capture video { cursor:none; }
+  .tile.capture.showcursor video { cursor:crosshair; }
+  /* Üst şerit görüntünün DIŞINDA: oyun ekranını kapatmaz, her zaman tıklanır */
+  .bar { order:-1; flex:none; display:flex; gap:5px; align-items:center; flex-wrap:nowrap; overflow:hidden; padding:3px 6px; min-height:28px; background:var(--panel2); border-bottom:1px solid var(--line); }
+  .bar .pill { display:none; }
+  /* Şerit sabit: isim + ms; sadece gerçek bir sorun varsa (kırmızı) ya da kart yükleniyorsa etiket çıkar */
+  .bar .p-rtt, .bar .pill.bad, .bar .p-esp.warn, .bar .p-game.on, .bar .p-bag.on { display:inline-block; }
+  .bar .name { flex:none; }
+  .bar .p-items { display:inline-flex; gap:2px; min-width:0; overflow:hidden; flex:0 1 auto; }
+  .bar .p-items .pill, .bar .p-bag.on { display:inline-block; white-space:nowrap; font-size:10.5px; padding:0 4px; line-height:16px; }
+  .pill.info { color:#6cb6ff; border-color:#6cb6ff88; }
+  .bar .name { font-weight:600; margin-right:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+  .bar button { padding:1px 7px; font-size:12px; background:#0b0d11; flex:none; }
+  .pill { padding:1px 7px; border-radius:999px; font-size:11px; border:1px solid #fff3; color:#ccd; background:#0008; }
+  .pill.ok { color:var(--ok); border-color:#3ecf8e88; } .pill.bad { color:var(--bad); border-color:#f2555a88; } .pill.warn { color:var(--warn); border-color:#f5a52488; }
+  .center { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; color:var(--dim); pointer-events:none; padding:20px; }
+  .num { position:absolute; right:7px; bottom:5px; font:600 12px ui-monospace, Menlo, monospace; color:#fff8; pointer-events:none; }
+
+  dialog { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:16px; width:min(420px, 92vw); }
+  dialog::backdrop { background:#0009; }
+  dialog h3 { margin:0 0 10px; }
+  dialog label { display:block; color:var(--dim); margin:8px 0 3px; }
+  dialog input { width:100%; }
+  dialog .row { display:flex; gap:8px; justify-content:flex-end; margin-top:14px; }
+  body.fixed:not(.solo) #grid { grid-template-columns:repeat(var(--cols), minmax(0,1fr)); grid-template-rows:repeat(var(--rows), minmax(0,1fr)); grid-auto-rows:0; overflow:hidden; }
+  .tile.off { display:none; }
+  #pickWrap { position:relative; display:none; }
+  body.fixed:not(.solo) #pickWrap { display:inline-block; }
+  #pickBox { display:none; position:absolute; top:100%; left:0; z-index:50; margin-top:4px; background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:8px; min-width:180px; box-shadow:0 6px 20px #0008; }
+  #pickBox.on { display:block; }
+  #pickBox label { display:flex; gap:6px; align-items:center; padding:3px 2px; white-space:nowrap; cursor:pointer; }
+  #pickBox .pk-foot { display:flex; gap:4px; margin-top:6px; }
+  #alWrap { position:relative; display:inline-block; }
+  .grp { display:inline-flex; gap:0; }
+  .grp > button { border-radius:0; margin-left:-1px; }
+  .grp > button:first-child { border-radius:6px 0 0 6px; margin-left:0; }
+  .grp > button:last-child { border-radius:0 6px 6px 0; }
+  #cfgWrap { position:relative; display:inline-block; }
+  #cfgBox { display:none; position:absolute; top:100%; right:0; z-index:50; margin-top:4px; background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:8px; min-width:230px; box-shadow:0 6px 20px #0008; flex-direction:column; gap:6px; }
+  #cfgBox.on { display:flex; }
+  #cfgBox > * { width:100%; text-align:left; }
+  #earn { display:flex; gap:6px; align-items:center; font-size:12px; color:var(--dim); }
+  #earn .e { background:var(--panel2); border:1px solid var(--line); border-radius:999px; padding:2px 9px; white-space:nowrap; }
+  #earn .e b { color:var(--text); } #earn .e.neg b { color:var(--warn); }
+  header button { transition:border-color .12s, background .12s; }
+  #alBox { display:none; position:absolute; top:100%; right:0; z-index:50; margin-top:4px; background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:8px; min-width:200px; box-shadow:0 6px 20px #0008; }
+  #alBox.on { display:block; }
+  #alBox label { display:flex; gap:6px; align-items:center; padding:3px 2px; white-space:nowrap; cursor:pointer; }
+  /* dar kutularda başlık sığsın: butonlar ve yazılar küçülür */
+  .tile { container-type:inline-size; }
+  @container (max-width:560px) {
+    .bar { gap:3px; padding:2px 4px; min-height:24px; }
+    .bar button { padding:0 4px; font-size:11px; line-height:18px; }
+    .bar .pill { font-size:10px; padding:0 4px; line-height:16px; }
+    .bar .b-take { max-width:70px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  }
+  @container (max-width:420px) {
+    .bar .b-keys, .bar .b-otp { display:none !important; }
+  }
+  #pick.has { background:var(--acc); border-color:var(--acc); color:#fff; }
+  #pager { display:none; gap:4px; align-items:center; color:var(--dim); }
+  body.fixed:not(.solo) #pager.many { display:flex; }
+  .otpmenu { position:absolute; top:34px; right:8px; z-index:5; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:6px; min-width:220px; box-shadow:0 6px 20px #0008; }
+  .otpmenu button { display:block; width:100%; text-align:left; margin:2px 0; }
+  .otpmenu .hint { color:var(--dim); font-size:11px; padding:4px 2px; }
+  .charrow { display:grid; grid-template-columns: 1fr 1fr 1.4fr auto; gap:4px; margin-top:4px; }
+  .charrow input { width:100%; min-width:0; font-size:12px; }
+  .charhead { display:grid; grid-template-columns: 1fr 1fr 1.4fr 28px; gap:4px; color:var(--dim); font-size:11px; margin-top:4px; }
+  dialog { width:min(560px, 94vw); }
+  dialog textarea { width:100%; min-height:70px; background:#0b0d11; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:5px 9px; font:12px ui-monospace, Menlo, monospace; }
+  #empty { grid-column:1/-1; align-self:center; justify-self:center; color:var(--dim); text-align:center; max-width:460px; }
+</style>
+</head>
+<body>
+<header>
+  <b>uplaj</b>
+  <input id="user" placeholder="adın" size="9" title="Diğer kişiler kontrolün kimde olduğunu bu isimle görür">
+  <span id="earn" title="Çantadaki Noah'ın saatlik değişimi (satış dahil, tamir/alım düşülmüş). Slot: makinenin bulunduğu / en son bulunduğu slot."></span>
+  <span class="sp"></span>
+  <span class="grp">
+    <button id="takeAll" title="Bütün makinelerin kontrolünü al">Hepsini al</button>
+    <button id="releaseAll" title="Bütün makinelerin kontrolünü bırak">Hepsini bırak</button>
+  </span>
+  <span class="grp">
+    <button id="manAll" title="Bütün makinelerde 'Elle oyna'yı aç: program hiçbir şeye dokunmaz (satış, PT, Genie, pot…)">✋ Hepsi elle</button>
+    <button id="autoAll" title="Bütün makinelerde 'Elle oyna'yı kapat: program kaldığı yerden devam eder">🤖 Hepsi oto</button>
+  </span>
+  <select id="layout" title="Ekranda kaç makine görünsün">
+    <option value="auto">Düzen: otomatik</option><option value="tabs">Sekmeli (üstte sekmeler)</option><option value="1">1'li</option><option value="2">2'li</option>
+    <option value="4">4'lü</option><option value="6">6'lı</option><option value="8">8'li</option><option value="9">9'lu</option>
+  </select>
+  <span id="pickWrap"><button id="pick" title="Grid'de hangi makineler görünsün">Makineler</button><div id="pickBox"></div></span>
+  <span id="pager"><button id="pgPrev">‹</button><span id="pgText"></span><button id="pgNext">›</button></span>
+  <button id="solo" title="Seçili makineyi büyüt / grid'e dön">Büyüt</button>
+  <span class="grp">
+    <button id="sellBtn" title="Satış ayarları: Oto, Bekçi, Halber, çekecek arkadaşlar">💰 Sat</button>
+    <button id="vipBtn" title="VIP'e atma, mana/can, Elle oyna">📦 VIP</button>
+    <button id="ptBtn" title="PT dışında kalanı davet et, slota çek, Genie başlat">👥 PT</button>
+    <button id="mktBtn" title="Pazar fiyat takibi">📈 Pazar</button>
+    <button id="upgBtn" title="Magic Anvil: eşyaları sırayla basar">⚒ + Bas</button>
+  </span>
+  <span id="alWrap"><button id="alBtn" title="Hangi uyarılar açık (ses + şeritteki işaret)">🔔</button><div id="alBox"></div></span>
+  <span id="cfgWrap"><button id="cfgBtn" title="Ayarlar">⚙</button><div id="cfgBox">
+    <select id="mode" title="Fare modu"><option value="abs">Fare: ekrandaki nokta</option><option value="rel">Fare: kilitli (kamera)</option></select>
+    <label class="chk"><input type="checkbox" id="cmdctrl"> Cmd = Ctrl</label>
+    <select id="voice" title="Sesli uyarı dili (ölüm, DC, çanta)"><option value="en">Ses: İngilizce</option><option value="tr">Ses: Türkçe</option><option value="off">Ses: kapalı</option></select>
+    <label class="chk" title="Açık: makineye tıklayınca kontrol direkt sende (diğer kişide olsa bile), 'Kontrolü al' butonu gizli. Kapalı: başkası kullanıyorsa 'Kontrolü al' butonuyla alınır."><input type="checkbox" id="autotake"> Tıkla = kontrol</label>
+    <button id="share" title="Makine listesini ortağına göndermek için kopyala / yapıştır">📋 Makine listesi</button>
+    <button id="upd" title="İnternetteki son sürümü bütün makinelere kur (Shift+tık: exe dosyası seç)">⬆ Güncelle</button>
+    <button id="add" class="primary">+ Makine</button>
+  </div></span>
+  <input type="file" id="updFile" accept=".exe" hidden>
+</header>
+<div id="hint">
+  Makineye <b>tıkla</b>: seçilir ve kontrol başlar (yeşil çerçeve). <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>1–9</kbd>: makine değiştir ·
+  <kbd>Esc</kbd> veya <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>0</kbd>: kontrolü bırak (fare karşıda olduğu yerde kalır) · oyuna Esc göndermek için <kbd>Shift</kbd>+<kbd>Esc</kbd>
+</div>
+<nav id="tabbar"></nav>
+<main id="grid"></main>
+
+<dialog id="upgDlg" style="width:min(640px,96vw);max-height:90vh;overflow:auto">
+  <div style="display:flex;gap:8px;align-items:center"><h3 style="margin:0;flex:1">⚒️ + Bas (Magic Anvil)</h3><button id="upgClose">Kapat</button></div>
+  <div style="color:var(--dim);margin:8px 0">Karakter örsün yanında, <b>Item Upgrade penceresi açık</b> olmalı (girişte çıkan posta / duyuru pencerelerini Başlat kendisi kapatır), + kâğıdı çantada. Ajan çantadaki eşyaları soldan sağa sırayla alır; seviye seviye gider: önce hepsini bir üst seviyeye, sonra bir sonrakine; hedefe gelen ya da yanan eşya biter. Animasyonu kesmez, her denemede sonucu bekler. Giriş başına hak dolunca ("cannot") durur; çıkıp girdikten sonra örsü açıp yeniden başlatın. Panelden fare/klavye kullanılsa da sürer; sadece <b>Durdur</b> durdurur.</div>
+  <div style="display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:10px 0">
+    <label style="display:inline-flex;gap:6px;align-items:center">Makine <select id="upgM"></select></label>
+    <label style="display:inline-flex;gap:6px;align-items:center">Hedef + <input id="upgT" value="7" inputmode="numeric" style="width:40px"></label>
+    <label style="display:inline-flex;gap:6px;align-items:center" title="Bu çalıştırmada en fazla kaç deneme (boş = sınırsız; oyunun giriş başı hakkı dolunca zaten durur)">En fazla <input id="upgMax" value="" placeholder="–" inputmode="numeric" style="width:40px"> deneme</label>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <button id="upgGo" class="primary">Başlat</button><button id="upgStop">Durdur</button><button id="upgReset" title="Sayaçları ve atlanan kutuları sıfırla">Sayaçları sıfırla</button>
+    <span id="upgSt" style="color:var(--dim)"></span>
+  </div>
+  <div id="upgCnt" style="margin:10px 0;font-size:15px"></div>
+  <pre id="upgLog" style="background:#0003;padding:8px;border-radius:6px;max-height:300px;overflow:auto;font-size:12px;white-space:pre-wrap;margin:0"></pre>
+</dialog>
+<dialog id="vipDlg" style="width:min(760px,96vw);max-height:90vh;overflow:auto">
+  <div style="display:flex;gap:8px;align-items:center"><h3 style="margin:0;flex:1">📦 VIP'e at</h3><button id="vipClose">Kapat</button></div>
+  <div style="color:var(--dim);margin:8px 0">Oto açık makinede çantada yazılan sayı kadar (ya da daha az) boş göz kalınca: envanterdeki <b>sandık</b> düğmesiyle VIP depo açılır, <b>Genie, Genie Hammer, Wolf, DC Flash, kırmızı pot, mana, yeşil yaprak, mavi taş, kırmızı kâğıt</b> dışındaki her şey sağ tıkla VIP'e atılır ve depo hemen kapanır. <b>Mana</b> işaretliyse çantadaki mana potu (Potion of Soul) "Mana &lt;" sayısının altına düşünce VIP'teki mana potuna sağ tıklanıp "Al" kadar alınır. Çanta (Inventory) penceresi açık olmalı.</div>
+  <table style="width:100%;border-collapse:collapse"><thead><tr style="text-align:left;color:var(--dim)"><th>Makine</th><th title="İşaretliyse program bu makinede hiçbir şeye dokunmaz: VIP, satış, HP/mana, envanter/Genie bekçisi, PT otomatiği, ölüm akışı, çekme istekleri durur. Ayarlar silinmez; tiki kaldırınca hepsi devam eder.">Elle oyna</th><th>Oto</th><th>Boş göz ≤</th><th></th><th>Mana</th><th>Mana &lt;</th><th>Al</th><th></th><th title="Çantada bundan fazla mana birikince fazlasını VIP'e atar (voucher)">Fazla manayı VIP'e at, çantada bırak</th><th>Atılan</th><th>Son</th></tr></thead><tbody id="vipRows"></tbody></table>
+</dialog>
+<dialog id="sellDlg" style="width:min(980px,96vw);max-height:90vh;overflow:auto">
+  <div style="display:flex;gap:8px;align-items:center"><h3 style="margin:0;flex:1">💰 Sat</h3><button id="sellAll">Hepsine sat</button><button id="sellStopAll">Hepsini durdur</button><button id="sellClose">Kapat</button></div>
+  <div style="color:var(--dim);margin:8px 0">Çarı satıcının (Ruber) yanına götür, <b>Sat</b>'a bas: VIP'i olan VIP'teki satılıkları alıp satar, olmayan çantadakini satar (+'lı silah/zırh); pot, malzeme ve saklananlar satılmaz (satıştan önce envanterde görülen gözlere dokunulmaz). Town atmaz, slota dönmez. Envanter açık olmalı. <b>Döngü</b>: ne olursa olsun tam satış döngüsünü başlatır (Town → satış → VIP'ten al → slota dönüş); sürmekte olan bir iş varsa önce onu durdurur, priest/buff/arkadaş beklemelerine bakmaz. <b>Oto</b>: çanta dolunca kendisi Town → satış → slota dönüş yapar.</div>
+  <table style="width:100%;border-collapse:collapse"><thead><tr style="text-align:left;color:var(--dim)"><th>Makine</th><th></th><th>Oto</th><th title="Bekçi: slotta durur, avlanmaz; satıştan dönen arkadaşlarını çeker. Bekçi değilse saldırgan: kendi bekçisi yoksa/meşgulse o da çeker.">Bekçi</th><th title="Halber: satış Ruber yerine Halber'de; önce tamir (kıyafet + silahlar), sonra satış. Silah yanınca envanterin ilk 2 gözündeki yedek takılır; bu 2 göz satılmaz / VIP'e atılmaz. Bekçi seçiliyse yine Ruber'e gider.">Halber</th><th title="Satıştan dönünce bu makineyi slota çekecek arkadaşlar (aynı slottakiler). İşaretlilere sırayla sorulur. Değişiklik bir sonraki satışta geçerli olur.">Çekecek arkadaşlar</th><th>Son</th></tr></thead><tbody id="sellRows"></tbody></table>
+</dialog>
+<dialog id="ptDlg" style="width:min(620px,96vw);max-height:90vh;overflow:auto">
+  <div style="display:flex;gap:8px;align-items:center"><h3 style="margin:0;flex:1">👥 PT'ye al + slota çek</h3><button id="ptClose">Kapat</button></div>
+  <div style="color:var(--dim);margin:8px 0">Çeken makine <b>U → Friend</b> listesinde <b>yeşil noktalı</b> (oyunda, PT dışında) ilk kişiye <b>Request Party</b> der. Diğer makineler 90 sn boyunca gelen daveti <b>Confirm</b>'ler. Katılan kişi PT'nin en altına gelir; çeken o satıra tıklayıp <b>3</b>'e basar (ışınlama skili 3'te olmalı). Kişi slota gelince onun <b>Genie</b>'si başlatılır. Genie elle durdurulduysa 1 dk geçmeden başlamaz.</div>
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <label>Çeken: <select id="ptSum"></select></label>
+    <button id="ptGo" class="primary">Başlat</button>
+    <button id="ptStop">Durdur</button>
+  </div>
+  <div style="margin-top:12px;padding-top:10px;border-top:1px solid #fff2">
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <b style="flex:1">Otomatik (panel kapalıyken de çalışır)</b>
+      <button id="ptAutoOn" class="primary">Hepsinde aç</button>
+      <button id="ptAutoOff">Hepsinde kapat</button>
+    </div>
+    <div style="color:var(--dim);margin:6px 0;font-size:12px">Her makine daveti kendisi kabul eder, slota çekilince Genie'yi açar. Kendi isminin yanında <b>P</b> olan (PT başkanı) 20 sn'de bir Friend listesinde Refresh'e basar, yeşil olanı PT'ye alır ve 3 ile çeker. Başkan DC olursa yeni başkan devralır.</div>
+    <div id="ptAutoSt" style="font-size:12px;line-height:1.6"></div>
+  </div>
+  <pre id="ptLog" style="margin-top:10px;max-height:300px;overflow:auto;font-size:12px;white-space:pre-wrap;background:#0003;padding:8px;border-radius:6px"></pre>
+</dialog>
+<dialog id="mktDlg" style="width:min(1250px,97vw);max-height:92vh;overflow:auto">
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <h3 style="margin:0">📈 Pazar</h3>
+    <span style="flex:1;display:flex;gap:4px;margin-left:10px"><button id="mktTabT" class="primary" title="Takip listesindeki ürünler">Takip</button><button id="mktTabF" title="Serbest mod: View All'dan eşiğin üstündeki tüm ilanlar">Keşif</button></span>
+    <select id="mktSv" title="Sunucu"></select>
+    <label class="chk" title="Sadece Sell fiyatı Buy'ın altında olan dereceleri göster"><input type="checkbox" id="mktOnlyOpp"> Sadece fırsatlar</label>
+    <button id="mktReload">Yenile</button>
+    <button id="mktClose">Kapat</button>
+  </div>
+  <div id="mktMsg" style="color:var(--dim);margin:6px 0"></div>
+  <details id="mktSet" style="margin:6px 0 10px"><summary style="cursor:pointer">⚙ Takip listesi ve makineler</summary>
+    <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:8px;align-items:flex-start">
+      <div style="flex:1;min-width:240px">
+        <div style="color:var(--dim);margin-bottom:4px">Takip edilecek ürünler (her satıra bir tane, oyundaki arama gibi: <code>mirage dagger</code>, <code>iron impact</code>; sadece bir derece için <code>mirage dagger(+7</code>)</div>
+        <textarea id="mktItems" rows="8" style="width:100%;box-sizing:border-box" placeholder="mirage dagger&#10;iron impact"></textarea>
+        <div style="margin-top:6px;color:var(--dim)">Sembolik fiyat sınırı: <input id="mktLow" inputmode="numeric" style="width:90px"> altındaki ilanlar fiyata katılmaz, "🤝 pazarlık" sayılır</div>
+      </div>
+      <div style="flex:2;min-width:420px">
+        <div style="color:var(--dim);margin-bottom:4px">Tur atacak makineler: karakter pazarda, <b>pazar penceresi açık</b> durmalı; kapalıysa ajan "açma tuşu"na bir kez basar (pazar SC'yi o tuşa koyun). Ajan listeyi sırayla arar, Sell'i ucuzdan, Buy'ı pahalıdan sıralayıp son sayfaya kadar okur. Panelden fare/klavye kullanılınca durur.</div>
+        <div id="mktMach"></div>
+        <div style="margin-top:8px;display:flex;gap:8px;align-items:center"><button id="mktSave" class="primary">Kaydet ve makinelere gönder</button><span id="mktSaveMsg" style="color:var(--dim)"></span></div>
+      </div>
+    </div>
+  </details>
+  <div id="mktTables"></div>
+</dialog>
+<dialog id="dlg">
+  <h3 id="dlgTitle">Makine ekle</h3>
+  <label>İsim</label><input id="fName" placeholder="kvm1">
+  <label>Adres</label><input id="fUrl" placeholder="http://10.10.10.181:8780 veya https://kvm1.alanadi.com">
+  <label>Erişim kodu</label><input id="fToken" placeholder="uplaj-agent penceresinde yazar">
+  <label>Karakterler (isteğe bağlı) — OTP menüsünden yazdırılır</label>
+  <div id="fChars"></div>
+  <button id="fAddChar" type="button" style="margin-top:6px">+ Karakter ekle</button>
+  <label>İzlenecek eşyalar (işareti kaldırılan bu makinede görünmez, uyarı vermez — ör. warrior'da Wolf)</label>
+  <div id="fItems" style="display:flex;gap:14px;flex-wrap:wrap"></div>
+  <label>Ortak oyun şifresi (bütün karakterler için; sadece bu tarayıcıda saklanır, Liste koduna girmez)</label>
+  <div style="display:flex;gap:6px"><input id="fPass" type="password" autocomplete="off" placeholder="boş bırakırsan giriş butonu şifre yazmaz"><button type="button" id="fPassShow">Göster</button></div>
+  <label>OTP sitesi adresi (bütün makineler için aynı)</label><input id="fOtpUrl" placeholder="https://...">
+  <div class="row"><button id="fDel" style="margin-right:auto;color:var(--bad)">Sil</button><button id="fCancel">Vazgeç</button><button id="fSave" class="primary">Kaydet</button></div>
+</dialog>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d){ try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+
+// ---------- HID tuş kodları (KeyboardEvent.code -> USB HID usage)
+const HID = {};
+"abcdefghijklmnopqrstuvwxyz".split("").forEach((c,i)=> HID["Key"+c.toUpperCase()] = 0x04+i);
+"1234567890".split("").forEach((c,i)=> HID["Digit"+c] = 0x1E+i);
+for (let i=1;i<=12;i++) HID["F"+i] = 0x39+i;
+for (let i=1;i<=9;i++) HID["Numpad"+i] = 0x58+i;
+Object.assign(HID, {
+  Enter:0x28, Escape:0x29, Backspace:0x2A, Tab:0x2B, Space:0x2C, Minus:0x2D, Equal:0x2E,
+  BracketLeft:0x2F, BracketRight:0x30, Backslash:0x31, Semicolon:0x33, Quote:0x34, Backquote:0x35,
+  Comma:0x36, Period:0x37, Slash:0x38, CapsLock:0x39, PrintScreen:0x46, ScrollLock:0x47, Pause:0x48,
+  Insert:0x49, Home:0x4A, PageUp:0x4B, Delete:0x4C, End:0x4D, PageDown:0x4E,
+  ArrowRight:0x4F, ArrowLeft:0x50, ArrowDown:0x51, ArrowUp:0x52, NumLock:0x53,
+  NumpadDivide:0x54, NumpadMultiply:0x55, NumpadSubtract:0x56, NumpadAdd:0x57, NumpadEnter:0x58,
+  Numpad0:0x62, NumpadDecimal:0x63, IntlBackslash:0x64, ContextMenu:0x65,
+  ControlLeft:0xE0, ShiftLeft:0xE1, AltLeft:0xE2, ControlRight:0xE4, ShiftRight:0xE5, AltRight:0xE6,
+});
+const u16 = v => { v &= 0xFFFF; return [v & 0xFF, v >> 8]; };
+
+// ---------- Ayarlar
+let machines = store.get("uplaj.machines", []);
+$("user").value = store.get("uplaj.user", "");
+$("mode").value = store.get("uplaj.mode", "abs");
+$("cmdctrl").checked = store.get("uplaj.cmdctrl", false);
+// İsim boşsa her tarayıcıya ayrı bir isim: iki "isimsiz" kontrolü birbirine karıştırmasın
+let anon = store.get("uplaj.anon", "");
+if (!anon) { anon = "isimsiz-" + (100 + Math.floor(Math.random() * 900)); store.set("uplaj.anon", anon); }
+const me = () => $("user").value.trim() || anon;
+$("user").onchange = () => { store.set("uplaj.user", $("user").value.trim()); conns.forEach(c => c.reconnect()); };
+$("mode").onchange = () => { store.set("uplaj.mode", $("mode").value); stopCapture(); };
+$("cmdctrl").onchange = () => store.set("uplaj.cmdctrl", $("cmdctrl").checked);
+$("autotake").checked = store.get("uplaj.autotake", true);
+$("voice").value = store.get("uplaj.voice", "en");
+$("voice").onchange = () => { store.set("uplaj.voice", $("voice").value); unlockAudio(); if ($("voice").value !== "off") say(active ? active.m.name : "uplaj", "test"); };
+// Start hazır olunca kısa iki tiz "ding"
+let audioCtx = null;
+function startSound(){
+  try {
+    audioCtx = audioCtx || new AudioContext();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    [880, 1320].forEach((f, i) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = audioCtx.currentTime + i * 0.18;
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+      o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t + 0.17);
+    });
+  } catch (e) {}
+}
+// Öldü / DC: alçak uyarı sesi + makine adını sesli söyle
+function alertSound(){
+  try {
+    audioCtx = audioCtx || new AudioContext();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    [520, 390, 520, 390].forEach((f, i) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = audioCtx.currentTime + i * 0.2;
+      o.type = "square"; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+      o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t + 0.19);
+    });
+  } catch (e) {}
+}
+// Chrome tıklanmadan ses çaldırmaz: tıklanana kadar uyarı düğmesi göster, tıklayınca sesi aç
+function unlockAudio(){
+  try { audioCtx = audioCtx || new AudioContext(); audioCtx.resume(); } catch (e) {}
+  const b = document.getElementById("soundOff"); if (b) b.remove();
+}
+addEventListener("pointerdown", unlockAudio, true);
+addEventListener("keydown", unlockAudio, true);
+addEventListener("DOMContentLoaded", () => {
+  if (navigator.userActivation && navigator.userActivation.hasBeenActive) return;
+  const b = document.createElement("button");
+  b.id = "soundOff"; b.textContent = "🔇 Sesli uyarı için tıkla";
+  b.style.cssText = "position:fixed;right:12px;bottom:12px;z-index:9998;background:#f2555a;color:#fff;border:0;border-radius:8px;padding:8px 12px;font-weight:600;cursor:pointer";
+  b.onclick = unlockAudio; document.body.appendChild(b);
+});
+// Sesler sayfa açılınca geç yüklenir; Türkçe ses (tercihen Google Türkçe) yoksa İngilizce söyle
+let voices = [];
+const loadVoices = () => { try { voices = speechSynthesis.getVoices(); } catch (e) {} };
+try { speechSynthesis.onvoiceschanged = loadVoices; } catch (e) {}
+loadVoices();
+const ALERT_TEXT = { dead: ["öldü", "died"], dc: ["bağlantı koptu", "disconnected"], closed: ["oyun kapandı", "game closed"],
+  bagfull: ["çantası doldu", "inventory full"], bag1: ["çantasında 1 yer kaldı", "inventory, 1 slot left"], bag2: ["çantasında 2 yer kaldı", "inventory, 2 slots left"], bag3: ["çantası doluyor, 3 yer kaldı", "inventory almost full, 3 slots left"],
+  test: ["ses denemesi", "sound test"],
+  weight: ["ağırlık doluyor", "weight almost full"],
+  ksexp: ["EXP düştü, KS olabilir", "experience dropped, possible K S"],
+  ksnoah: ["toplanan Noah düştü, KS olabilir", "loot dropped, possible K S"],
+  kskill: ["kesim başı EXP düştü, KS olabilir", "experience per kill dropped, possible K S"] };
+// İzlenen eşyalar: uyarı sınırı (bu sayıya inince ve altında her azalışta uyar)
+const ITEMS = [
+  { key: "hammer", icon: "🔨", warn: 4, every: true, tr: "hammer", en: "hammer" },
+  { key: "genie", icon: "🧞", warn: 2, every: true, tr: "genie", en: "genie" },
+  { key: "wolf", icon: "🐺", warn: 49, every: false, tr: "wolf", en: "wolf" },
+];
+const WEIGHT_SHOW = 200, WEIGHT_WARN = 100; // kalan ağırlık: panelde göster / sesli uyar
+const BAG_WARN = 3; // bu kadar boş göz kalınca uyar
+// Uyarı türlerini aç/kapat (bu tarayıcıda saklanır). Kapalı tür: ses yok, başlıkta işaret yok.
+const ALERT_KINDS = [["death", "Ölüm / DC (ses)"], ["bag", "Çanta doluyor 🎒"], ["items", "Hammer / Genie / Wolf 🔨🧞🐺"], ["weight", "Ağırlık ⚖"], ["ks", "KS şüphesi ⚠KS"], ["dmg", "Ortalama vuruş ⚔ (son 5 dk)"], ["coin", "Kazanç / saat 💰"]];
+const alertOn = k => (store.get("uplaj.alerts", {}) || {})[k] !== false;
+// makineye özel KS kapatma (ör. laptop: yanlış uyarı veriyor). Varsayılan: laptop kapalı.
+const ksOff = name => { const m = store.get("uplaj.ksOff", null); return m ? !!m[name] : /laptop/i.test(name); };
+// "kvm5" gibi kısa adlar harf harf okunsun: "K V M 5"
+const spokenName = n => String(n).trim().replace(/^([a-z]{2,4})(\d+)$/i, (m, a, d) => a.toUpperCase().split("").join(" ") + " " + d);
+function say(name, kind){
+  const lang = $("voice").value;
+  if (lang === "off") return;
+  alertSound();
+  try {
+    loadVoices();
+    const pick = re => { const vs = voices.filter(v => re.test(v.lang)); return vs.find(v => /google/i.test(v.name)) || vs.find(v => /natural|online/i.test(v.name)) || vs[0]; };
+    const tr = lang === "tr" ? pick(/^tr/i) : null;
+    const v = tr || pick(/^en-US/i) || pick(/^en/i);
+    const text = spokenName(name) + ", " + (typeof kind === "string" ? ALERT_TEXT[kind][tr ? 0 : 1] : kind[tr ? 0 : 1]);
+    const mk = () => { const u = new SpeechSynthesisUtterance(text); u.lang = tr ? "tr-TR" : "en-US"; if (v) u.voice = v; u.volume = 1; u.rate = 0.95; return u; };
+    setTimeout(() => { speechSynthesis.cancel(); speechSynthesis.speak(mk()); speechSynthesis.speak(mk()); }, 900);
+  } catch (e) {}
+}
+const GAME_LABEL = { game: ["oyunda", "info"], ready: ["Start hazır", "ok"], failed: ["bağlanamadı", "bad"], waiting: ["launcher bekliyor", "warn"], launcher: ["launcher açık", "warn"] };
+$("autotake").onchange = () => { store.set("uplaj.autotake", $("autotake").checked); conns.forEach(c => c.updateOwner()); };
+// Makineye tıklayınca kontrolü al: ayar açıksa her zaman, kapalıysa sadece kimsede değilse
+function claim(c){ if ($("autotake").checked ? !c.isOwner : !c.ownerName) c.take(); }
+const saveMachines = () => store.set("uplaj.machines", machines.map(({id,name,url,token,otp,off}) => ({id,name,url,token,otp: otp || "", off: off || []})));
+// "Karakter = seed" satırlarını ayır
+// Satır biçimi:  Karakter | hesapID | seed   (eski biçim de olur: Karakter = seed)
+const parseOtp = txt => String(txt || "").split(/\n/).map(l => l.trim()).filter(Boolean).map(l => {
+  if (l.includes("|")) {
+    const [name, id, seed] = l.split("|").map(x => (x || "").trim());
+    return { name: name || "karakter", id: id || "", seed: seed || "" };
+  }
+  const i = l.search(/[=:]/);
+  if (i > 0) return { name: l.slice(0, i).trim(), id: "", seed: l.slice(i + 1).trim() };
+  const w = l.split(/[\s,;¦]+/).filter(Boolean); // "Okcu hesabim 5dbe..." gibi boşlukla yazılmışsa
+  if (w.length === 3) return { name: w[0], id: w[1], seed: w[2] };
+  if (w.length === 2) return /^[0-9a-f]{16,}$/i.test(w[1]) ? { name: w[0], id: "", seed: w[1] } : { name: w[0], id: w[1], seed: "" };
+  return { name: "seed", id: "", seed: l };
+}).filter(x => x.seed || x.id);
+async function copyText(t){
+  try { await navigator.clipboard.writeText(t); return true; }
+  catch { const a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select(); const ok = document.execCommand("copy"); a.remove(); return ok; }
+}
+function otpMenu(c){
+  stopCapture();
+  const old = c.tile.querySelector(".otpmenu"); if (old) { old.remove(); return; }
+  document.querySelectorAll(".otpmenu").forEach(x => x.remove());
+  const list = parseOtp(c.m.otp), url = store.get("uplaj.otpUrl", "");
+  const box = document.createElement("div"); box.className = "otpmenu";
+  box.addEventListener("mousedown", e => e.stopPropagation());
+  const close = (el, msg) => { el.textContent = msg; setTimeout(() => box.remove(), 1000); };
+  const add = (label, title, fn) => { const b = document.createElement("button"); b.textContent = label; b.title = title; b.onclick = () => fn(b); box.appendChild(b); };
+  if (!list.length) box.innerHTML = `<div class="hint">Bu makineye karakter eklenmemiş. ⚙ (Düzenle) → "+ Karakter ekle" ile karakter adı, hesap ID'si ve seed'i gir.</div>`;
+  list.forEach(x => {
+    const h = document.createElement("div"); h.className = "hint"; h.style.cssText = "color:var(--text);font-weight:600;padding-top:6px";
+    h.textContent = x.name; box.appendChild(h);
+    if (x.id) add("🔑 Giriş yap (ID + şifre + Enter, 1 sn sonra Enter)", "Oyunda ID kutusuna tıkla, sonra bunu seç", b => {
+      const pass = store.get("uplaj.pass", "");
+      if (!pass) { close(b, "⚠ ortak şifre girilmemiş (⚙ Düzenle)"); return; }
+      const bad = untypeable(x.id + pass);
+      if (bad.length) { close(b, "⚠ yazılamayan karakter: " + [...new Set(bad)].join(" ")); return; }
+      runSteps(c, [["text", x.id], ["key", "Tab"], ["wait", 150], ["text", pass], ["key", "Enter"], ["wait", 1000], ["key", "Enter"]]);
+      close(b, "✓ giriş yazıldı");
+    });
+    if (x.id) add("⌨ ID'yi yaz + Tab (sonra şifreyi gir)", "Oyunda ID kutusuna tıkla, sonra bunu seç: ID yazılır, imleç şifre kutusuna geçer", b => close(b, typeText(c, x.id, "tab") === x.id.length ? "✓ ID yazıldı — şifreyi gir" : "⚠ bazı karakterler yazılamadı"));
+    if (x.id) add("⌨ ID'yi yaz", "Karşı PC'de imlecin olduğu kutuya hesap ID'sini yazar", b => close(b, typeText(c, x.id, false) === x.id.length ? "✓ ID yazıldı" : "⚠ bazı karakterler yazılamadı"));
+    if (x.seed) add("⌨ Seed'i yaz", "Karşı PC'de imlecin olduğu kutuya (ör. OTP sitesi) seed'i yazar", b => close(b, typeText(c, x.seed, false) ? "✓ seed yazıldı" : "yazılamadı"));
+    if (x.seed) add("📋 Seed'i kopyala", "Seed'i bu bilgisayarın panosuna kopyalar (sayfa açmaz)", async b => {
+      const ok = await copyText(x.seed); close(b, ok ? "✓ seed kopyalandı" : "kopyalanamadı");
+    });
+    if (x.seed && url) add("🌐 Seed'i kopyala + OTP sitesini aç", "Seed'i kopyalar ve OTP sitesini yeni sekmede açar", async b => {
+      const ok = await copyText(x.seed); close(b, ok ? "✓ kopyalandı" : "kopyalanamadı");
+      if (ok) window.open(url, "uplaj-otp");
+    });
+  });
+  const lay = store.get("uplaj.kbd", "us");
+  const k = document.createElement("div"); k.className = "hint"; k.style.paddingTop = "8px";
+  k.innerHTML = `Karşı PC klavyesi: <b>${lay === "tr" ? "Türkçe Q" : "İngilizce (US)"}</b> — <a href="#" style="color:var(--acc)">değiştir</a><br>(ID'de "i" harfi "ı" çıkıyorsa değiştir)`;
+  k.querySelector("a").onclick = e => { e.preventDefault(); store.set("uplaj.kbd", lay === "tr" ? "us" : "tr"); box.remove(); otpMenu(c); };
+  box.appendChild(k);
+  c.tile.appendChild(box);
+}
+document.addEventListener("mousedown", () => document.querySelectorAll(".otpmenu").forEach(x => x.remove()));
+
+// Özel tuş kombinasyonları (Mac klavyesinde basması zor olanlar)
+const COMBOS = [
+  ["Alt+F4 (pencereyi / oyunu kapat)", ["AltLeft", "F4"]],
+  ["Ctrl+Shift+Esc (Görev Yöneticisi)", ["ControlLeft", "ShiftLeft", "Escape"]],
+  ["Ctrl+Alt+Del", ["ControlLeft", "AltLeft", "Delete"]],
+  ["Alt+Tab (pencere değiştir)", ["AltLeft", "Tab"]],
+  ["Win (Başlat menüsü)", [0xE3]],
+  ["Win+D (masaüstünü göster)", [0xE3, "KeyD"]],
+  ["Win+Ctrl+Shift+B (görüntü donduysa: ekran sürücüsünü yenile)", [0xE3, "ControlLeft", "ShiftLeft", "KeyB"]],
+  ["Alt+Enter (tam ekran / pencere)", ["AltLeft", "Enter"]],
+  ["Esc", ["Escape"]],
+];
+function pressCombo(c, keys){
+  const us = keys.map(k => typeof k === "number" ? k : HID[k]).filter(Boolean);
+  const go = () => {
+    us.forEach((u, i) => setTimeout(() => c.send(0x01, u), i * 40));
+    const t = us.length * 40 + 80;
+    [...us].reverse().forEach((u, i) => setTimeout(() => c.send(0x02, u), t + i * 40));
+  };
+  if (!c.isOwner) { c.take(); setTimeout(go, 400); } else go();
+}
+// Metni karşı PC'ye klavyeden yazar (harf, rakam, boşluk, - _ . )
+// Karakter -> basılacak tuşlar. Karşı PC'nin klavye düzenine göre (US / Türkçe Q).
+const SH = 0xE1, ALTGR = 0xE6;
+const KBD = {
+  us: { ".": [0x37], ",": [0x36], "-": [0x2D], "_": [SH, 0x2D], "@": [SH, 0x1F], "!": [SH, 0x1E],
+        "#": [SH, 0x20], "$": [SH, 0x21], "%": [SH, 0x22], "^": [SH, 0x23], "&": [SH, 0x24], "*": [SH, 0x25],
+        "(": [SH, 0x26], ")": [SH, 0x27], "=": [0x2E], "+": [SH, 0x2E], "?": [SH, 0x38], "/": [0x38],
+        ":": [SH, 0x33], ";": [0x33], "'": [0x34], "\"": [SH, 0x34], "<": [SH, 0x36], ">": [SH, 0x37] },
+  tr: { ".": [0x38], ",": [0x31], "-": [0x2E], "_": [SH, 0x2E], "@": [ALTGR, 0x14], "!": [SH, 0x1E],
+        "'": [SH, 0x1F], "^": [SH, 0x20], "+": [SH, 0x21], "%": [SH, 0x22], "&": [SH, 0x23], "/": [SH, 0x24],
+        "(": [SH, 0x25], ")": [SH, 0x26], "=": [SH, 0x27], "*": [0x2D], "?": [SH, 0x2D], "#": [ALTGR, 0x20],
+        "$": [ALTGR, 0x21], ":": [SH, 0x38], ";": [SH, 0x31], "\"": [0x35], "<": [0x64], ">": [SH, 0x64],
+        "i": [0x34], "İ": [SH, 0x34], "ı": [0x0C], "I": [SH, 0x0C], "ş": [0x33], "Ş": [SH, 0x33], "ğ": [0x2F], "Ğ": [SH, 0x2F],
+        "ü": [0x30], "Ü": [SH, 0x30], "ö": [0x36], "Ö": [SH, 0x36], "ç": [0x37], "Ç": [SH, 0x37] },
+};
+function charToKeys(ch){
+  const map = KBD[store.get("uplaj.kbd", "us")] || KBD.us;
+  if (map[ch]) return map[ch];
+  if (/[a-z]/.test(ch)) return [HID["Key" + ch.toUpperCase()]];
+  if (/[A-Z]/.test(ch)) return [SH, HID["Key" + ch]];
+  if (/[0-9]/.test(ch)) return [HID["Digit" + ch]];
+  if (ch === " ") return [HID.Space];
+  return null;
+}
+function typeText(c, text, enter){
+  const seq = [];
+  for (const ch of String(text)) { const k = charToKeys(ch); if (k) seq.push(k); }
+  if (!seq.length) return 0;
+  const go = () => {
+    let t = 0;
+    seq.forEach(keys => {
+      keys.forEach(u => setTimeout(() => c.send(0x01, u), t));
+      t += 25;
+      [...keys].reverse().forEach(u => setTimeout(() => c.send(0x02, u), t));
+      t += 25;
+    });
+    if (enter) { const k = enter === "tab" ? HID.Tab : HID.Enter; setTimeout(() => c.send(0x01, k), t + 50); setTimeout(() => c.send(0x02, k), t + 90); }
+  };
+  if (!c.isOwner) { c.take(); setTimeout(go, 400); } else go();
+  return seq.length;
+}
+// Sıralı yazma: [["text","abc"], ["key","Tab"], ["wait",1000], ...]
+function runSteps(c, steps){
+  const go = () => {
+    let t = 0;
+    for (const [kind, v] of steps) {
+      if (kind === "wait") { t += v; continue; }
+      const seq = kind === "key" ? [[HID[v]]] : [...String(v)].map(charToKeys).filter(Boolean);
+      for (const keys of seq) {
+        keys.forEach(u => setTimeout(() => c.send(0x01, u), t)); t += 30;
+        [...keys].reverse().forEach(u => setTimeout(() => c.send(0x02, u), t)); t += 30;
+      }
+      t += 60;
+    }
+  };
+  if (!c.isOwner) { c.take(); setTimeout(go, 400); } else go();
+}
+const untypeable = txt => [...String(txt)].filter(ch => !charToKeys(ch));
+
+async function typeClipboard(c, enter){
+  let txt = "";
+  try { txt = await navigator.clipboard.readText(); } catch {}
+  if (!txt) txt = prompt("Karşı PC'ye yazılacak metni yapıştır:") || "";
+  txt = txt.trim();
+  if (!txt) return;
+  if (txt.length > 100) { alert("Metin çok uzun (en fazla 100 karakter)."); return; }
+  const n = typeText(c, txt, enter);
+  if (n !== txt.length) alert("Bazı karakterler (Türkçe harf / özel işaret) yazılamadı; sadece harf, rakam, boşluk ve - yazılır.");
+}
+
+function keysMenu(c){
+  stopCapture();
+  document.querySelectorAll(".otpmenu").forEach(x => x.remove());
+  const box = document.createElement("div"); box.className = "otpmenu";
+  box.addEventListener("mousedown", e => e.stopPropagation());
+  [["📋→⌨ Panodaki metni yaz (ör. OTP kodu)", false], ["📋→⌨ Panodaki metni yaz + Enter", true]].forEach(([label, enter]) => {
+    const b = document.createElement("button"); b.textContent = label;
+    b.onclick = () => { box.remove(); typeClipboard(c, enter); };
+    box.appendChild(b);
+  });
+  COMBOS.forEach(([label, keys]) => {
+    const b = document.createElement("button");
+    b.textContent = label;
+    b.onclick = () => {
+      if (label.startsWith("Alt+F4") && !confirm(c.m.name + " üzerindeki aktif pencere kapatılsın mı (Alt+F4)?")) return;
+      pressCombo(c, keys); b.textContent = "✓ " + label; setTimeout(() => box.remove(), 700);
+    };
+    box.appendChild(b);
+  });
+  c.tile.appendChild(box);
+}
+
+// ---------- Makine bağlantısı
+class Conn {
+  constructor(m, index){
+    this.m = m; this.index = index;
+    this.status = {}; this.isOwner = false; this.rtts = []; this.pending = new Map(); this.seq = 1;
+    this.path = ""; this.fps = 0; this.res = ""; this.closed = false;
+    this.buildTile();
+    this.connect();
+    this.pingTimer = setInterval(() => this.ping(), 500);
+    this.statsTimer = setInterval(() => this.stats(), 2000);
+  }
+  buildTile(){
+    const t = document.createElement("div");
+    t.className = "tile";
+    t.innerHTML = `<video autoplay playsinline muted tabindex="0"></video>
+      <div class="center">bağlanıyor…</div>
+      <div class="bar"><span class="name"></span><span class="p-game pill" title="oyun / launcher durumu"></span><span class="p-bag pill" title="çantadaki boş göz (28'den)"></span><span class="p-items"></span><span class="p-conn pill">…</span><span class="p-esp pill">kart</span>
+        <span class="p-own pill">kontrol</span><span class="p-rtt pill">– ms</span><span class="p-path pill" title="bağlantı yolu"></span><span class="p-ver pill" title="program sürümü"></span>
+        <span class="sp" style="flex:1"></span><button class="b-retry" style="display:none" title="Start'a kadar dene: 'bağlanamadı' gelince launcher'ı kapatıp yeniden açar; Start gelince durur">🔄</button><button class="b-keys" title="Özel tuşlar: Alt+F4, Ctrl+Alt+Del, Görev Yöneticisi…">⌨</button><button class="b-otp" title="Bu makinedeki karakterin seed'ini kopyala ve OTP sitesini aç">OTP</button><button class="b-take">Kontrolü al</button><button class="b-edit" title="Düzenle">⚙</button></div>
+      <div class="num"></div>`;
+    this.tile = t; this.video = t.querySelector("video"); this.center = t.querySelector(".center");
+    t.querySelector(".name").textContent = this.m.name;
+    t.querySelector(".num").textContent = this.index + 1;
+    t.querySelector(".b-take").onclick = e => { e.stopPropagation(); this.take(); };
+    t.querySelector(".b-retry").onclick = async e => {
+      e.stopPropagation();
+      const on = !(this.status.game && this.status.game.retry);
+      try {
+        const r = await fetch(apiBase(this.m) + "/launcher/retry?on=" + (on ? 1 : 0), { method: "POST", headers: { "X-Uplaj-Token": this.m.token } });
+        if (!r.ok) throw new Error((await r.text()).trim());
+      } catch (err) { alert(this.m.name + ": " + (err.message || err)); }
+    };
+    t.querySelector(".b-edit").onclick = e => { e.stopPropagation(); openDialog(this.m); };
+    t.querySelector(".b-otp").onclick = e => { e.stopPropagation(); otpMenu(this); };
+    t.querySelector(".b-keys").onclick = e => { e.stopPropagation(); keysMenu(this); };
+    t.addEventListener("mousedown", e => onTileMouseDown(this, e));
+    t.querySelector(".bar").addEventListener("click", e => { if (!e.target.closest("button") && active !== this) setActive(this); });
+    t.querySelector(".bar").addEventListener("dblclick", e => onBarDblClick(this, e));
+    t.addEventListener("dblclick", e => { if (!capture) { e.preventDefault(); setActive(this); toggleSolo(true); } });
+    $("grid").appendChild(t);
+  }
+  pill(cls, text, state){ const el = this.tile.querySelector("."+cls); el.textContent = text; el.className = cls + " pill " + (state||""); }
+
+  connect(){
+    if (this.closed) return;
+    let u = this.m.url.trim().replace(/\/+$/, "");
+    if (!/^https?:\/\//.test(u)) u = (/^[\d.]+(:\d+)?$/.test(u) ? "http://" : "https://") + u;
+    // https sayfadan http alan adına bağlanılamaz; alan adıysa https'e çevir
+    if (location.protocol === "https:" && u.startsWith("http://") && !/^http:\/\/[\d.]+(:\d+)?$/.test(u)) u = "https://" + u.slice(7);
+    this.m.url = u;
+    const base = u.replace(/^http/, "ws");
+    let ws;
+    try { ws = new WebSocket(`${base}/ws?token=${encodeURIComponent(this.m.token)}&user=${encodeURIComponent(me())}`); }
+    catch (e) { this.pill("p-conn", "adres hatalı", "bad"); return; }
+    this.ws = ws; ws.binaryType = "arraybuffer";
+    this.pill("p-conn", "bağlanıyor", "warn");
+    ws.onopen = () => { this.pill("p-conn", "bağlı", "ok"); this.center.textContent = "görüntü bekleniyor…"; if (liteMode) this.sendJSON({ type: "lite", on: true }); };
+    ws.onclose = () => {
+      if (this.ws !== ws) return;
+      this.pill("p-conn", "bağlı değil", "bad"); this.isOwner = false; this.updateOwner();
+      this.center.style.display = ""; this.center.textContent = "bağlantı yok — yeniden deneniyor (adres / erişim kodu / program açık mı?)";
+      this.closePC();
+      clearTimeout(this.retry); this.retry = setTimeout(() => this.connect(), 2500);
+    };
+    ws.onmessage = ev => typeof ev.data === "string" ? this.onJSON(JSON.parse(ev.data)) : this.onBinary(new Uint8Array(ev.data));
+  }
+  reconnect(){ clearTimeout(this.retry); if (this.ws) { const w = this.ws; this.ws = null; w.close(); } this.closePC(); this.connect(); }
+  close(){ this.closed = true; clearInterval(this.pingTimer); clearInterval(this.statsTimer); clearTimeout(this.retry); if (this.ws) { const w=this.ws; this.ws=null; w.close(); } this.closePC(); this.tile.remove(); }
+  closePC(){ if (this.pc) { this.pc.close(); this.pc = null; this.dc = null; } }
+
+  async onJSON(s){
+    if (s.type === "hello") { this.gameSt = undefined; this.alertSt = undefined; this.bagLast = undefined; this.itLast = {}; this.itZeroAt = {}; this.wLast = undefined; this.ksLast = undefined; this.ice = s.ice || []; if (!this.paused) this.startWebRTC(this.ice); }
+    else if (s.type === "answer") { try { await this.pc.setRemoteDescription({type:"answer", sdp:s.sdp}); } catch (e) { console.warn(e); } }
+    else if (s.type === "status") {
+      this.status = s;
+      if (!this.updating) this.pill("p-ver", "v" + s.version);
+      this.showGame(s.game);
+      autoUpdate();
+      if (s.espState) this.pill("p-esp", "kart: " + s.espState, "warn");
+      else if (s.espPort === "windows") this.pill("p-esp", "Windows girişi ✓", "ok");
+      else this.pill("p-esp", s.esp ? "kart ✓" : "kart takılı değil", s.esp ? "ok" : "bad");
+      this.isOwner = s.owner === me();
+      this.ownerName = s.owner;
+      this.updateOwner();
+      if (!s.video) { this.center.style.display = ""; this.center.textContent = "Bu makinede ffmpeg yok — görüntü gelmez, klavye/fare çalışır."; }
+    }
+  }
+  // biten eşyayı (çantada 0) oyundayken 2 dakikada bir yeniden söyle
+  itemNag(){
+    if (this.gameSt !== "game" || !alertOn("items") || !this.itZeroAt) return;
+    for (const d of ITEMS) {
+      if ((this.m.off || []).includes(d.key)) continue;
+      const last = this.itZeroAt[d.key];
+      if (last && this.itLast && this.itLast[d.key] === 0 && Date.now() - last >= 120000) {
+        say(this.m.name, [d.tr + " bitti", d.en + " ran out"]);
+        this.itZeroAt[d.key] = Date.now();
+      }
+    }
+  }
+  showGame(g){
+    const st = (g && g.state) || "";
+    const al = (g && g.alert) || "";
+    if (this.alertSt !== undefined && al && al !== this.alertSt) { if (alertOn("death")) say(this.m.name, al); }
+    this.alertSt = al;
+    // DC çoğu zaman oyunu kapatıyor (ölüm/DC penceresi hiç görünmüyor): oyundayken
+    // kapandıysa ve 15 sn içinde geri gelmediyse DC olarak söyle
+    if (g && this.gameSt === "game" && st !== "game" && !["loading", "ready", "waiting", "launcher"].includes(st)) {
+      clearTimeout(this.dcTimer);
+      this.dcTimer = setTimeout(() => { if (this.gameSt !== "game" && alertOn("death")) say(this.m.name, "dc"); }, 15000);
+    }
+    if (g) this.gameSt = st;
+    // Çanta: boş göz BAG_WARN'a inince ve her azalışta (3, 2, 1, doldu) uyar
+    const bag = g && st === "game" && typeof g.bag === "number" && alertOn("bag") ? g.bag : -1;
+    if (bag >= 0) {
+      if (this.bagLast !== undefined && this.bagLast >= 0 && bag < this.bagLast && bag <= BAG_WARN) say(this.m.name, bag === 0 ? "bagfull" : "bag" + bag);
+      this.bagLast = bag;
+    }
+    // İzlenen eşyalar ve ağırlık
+    // çanta görünüyorsa listede olmayan eşya çantada yok demek (son tanesi kullanılınca
+    // çantadan tamamen çıkar): daha önce görülmüşse 0 say
+    const bagVis = g && st === "game" && typeof g.bag === "number" && g.bag >= 0 && alertOn("items");
+    let it = null; try { it = bagVis ? (g.items ? JSON.parse(g.items) : {}) : null; } catch (e) {}
+    this.itLast = this.itLast || {};
+    this.itZeroAt = this.itZeroAt || {};
+    // karakter değişimi (KS'den kaçmak için ana karakterden mage'e geçmek gibi): çanta
+    // bambaşka olur. O an eşyaların kaybolması "bitti" değil: eski sayıları unut, sessizce baştan başla.
+    //  - oyundan çıkıldı (karakter seçimi), - boş göz sayısı bir anda 5+ değişti,
+    //  - izlenen eşyalardan 2'si birden çantadan kayboldu
+    const bagNow = g && st === "game" && typeof g.bag === "number" ? g.bag : -1;
+    let swap = !!(g && st !== "game");
+    if (bagNow >= 0 && this.bagPrev >= 0 && Math.abs(bagNow - this.bagPrev) >= 5) swap = true;
+    if (bagNow >= 0) this.bagPrev = bagNow;
+    if (it && ITEMS.filter(d => this.itLast[d.key] > 0 && typeof it[d.key] !== "number").length >= 2) swap = true;
+    if (swap) { this.itLast = {}; this.itZeroAt = {}; }
+    const box = this.tile.querySelector(".p-items"); box.innerHTML = "";
+    const offIt = this.m.off || [];
+    for (const d of ITEMS) {
+      if (offIt.includes(d.key)) continue; // bu makinede izlenmiyor (⚙ ayarı)
+      let n = it && typeof it[d.key] === "number" ? it[d.key] : undefined;
+      const prev = this.itLast[d.key];
+      if (n === undefined && it && prev !== undefined) n = 0;
+      if (n === undefined) continue;
+      if (n >= 0) {
+        // kullanırken sayı birer birer azalır; bir anda 3+ azaldıysa (VIP'e koyma,
+        // karakter değişimi) uyarma, yeni sayıyı esas al
+        const jump = prev !== undefined && prev >= 0 && prev - n > 2;
+        if (n === 0) {
+          // bitti: uyarı sınırının altından inerek bittiyse hemen söyle; yeniden alınana kadar itemNag 2 dakikada bir tekrarlar
+          if (prev !== undefined && prev > 0 && prev <= d.warn && !jump) {
+            say(this.m.name, [d.tr + " bitti", d.en + " ran out"]);
+            this.itZeroAt[d.key] = Date.now();
+          }
+        } else {
+          delete this.itZeroAt[d.key];
+          if (!jump && prev !== undefined && prev >= 0 && n < prev && n <= d.warn && (d.every || prev > d.warn))
+            say(this.m.name, [d.tr + " " + n + " tane kaldı", d.en + ", " + n + " left"]);
+        }
+        this.itLast[d.key] = n;
+      }
+      const sp = document.createElement("span");
+      sp.className = "p-it pill " + (n < 0 ? "" : n <= d.warn ? (n === 0 ? "bad" : "warn") : "");
+      sp.textContent = d.icon + (n < 0 ? "?" : n);
+      sp.title = d.key + " (uyarı: " + d.warn + " ve altı)\nTıkla: bu makinede " + d.tr + " izlenmesin (⚙ ayarından geri açılır)";
+      sp.style.cursor = "pointer";
+      sp.onmousedown = e => e.stopPropagation();
+      sp.onclick = e => {
+        e.stopPropagation();
+        if (!confirm(this.m.name + ": " + d.tr + " bu makinede izlenmesin mi?\n(⚙ ayarından geri açabilirsin)")) return;
+        this.m.off = [...new Set([...(this.m.off || []), d.key])];
+        delete this.itLast[d.key]; delete this.itZeroAt[d.key];
+        saveMachines(); sp.remove();
+      };
+      box.appendChild(sp);
+    }
+    if (g && st === "game" && g.wmax > 0 && alertOn("weight")) {
+      const left = Math.round(g.wmax - g.wcur);
+      if (this.wLast !== undefined && this.wLast > WEIGHT_WARN && left <= WEIGHT_WARN) say(this.m.name, "weight");
+      this.wLast = left;
+      if (left <= WEIGHT_SHOW) {
+        const sp = document.createElement("span");
+        sp.className = "p-it pill " + (left <= WEIGHT_WARN ? "bad" : "warn");
+        sp.textContent = "⚖" + left; sp.title = "ağırlık " + g.wcur + "/" + g.wmax;
+        box.appendChild(sp);
+      }
+    }
+    // KS şüphesi (program son 5 dk'yı önceki yarım saatle karşılaştırıyor)
+    const ksv = g && st === "game" && alertOn("ks") && !ksOff(this.m.name) ? (g.ks || "") : "";
+    if (ksv && this.ksLast !== undefined && this.ksLast !== ksv) say(this.m.name, "ks" + ksv);
+    this.ksLast = ksv;
+    if (ksv) {
+      const sp = document.createElement("span");
+      sp.className = "p-it pill bad"; sp.textContent = "⚠KS";
+      sp.title = ksv === "kill" ? "Kesim başı EXP (Earned … Experience Points) son 3 dakikada önceki yarım saatin %65'inin altına düştü" + (g.kill ? " — şu an " + g.kill.toLocaleString("tr-TR") : "") : ksv === "exp" ? "Son 5 dakikada gelen EXP, önceki yarım saatin yarısından az" : "Son 5 dakikada yerden toplanan Noah, önceki yarım saatin yarısından az (EXP %100)";
+      box.prepend(sp);
+    }
+    // ortalama vuruş (bilgi kutusundaki "received N damage" satırları, son 5 dk)
+    if (g && st === "game" && g.dmg > 0 && alertOn("dmg")) {
+      const sp = document.createElement("span");
+      sp.className = "p-it pill";
+      sp.textContent = "⚔" + (g.dmg >= 1000 ? (g.dmg / 1000).toFixed(1) + "k" : g.dmg);
+      sp.title = "Ortalama vuruş: " + g.dmg.toLocaleString("tr-TR") + " (son 5 dk, " + g.dmgn + " vuruş okundu)" + (g.kill ? "\nKesim başı EXP: " + g.kill.toLocaleString("tr-TR") : "");
+      box.appendChild(sp);
+    }
+    // kazanç: çantadaki Noah'ın saatlik değişimi (satış dahil, tamir/alım düşülmüş)
+    if (g && st === "game" && g.noahm > 0 && alertOn("coin")) {
+      const sp = document.createElement("span");
+      sp.className = "p-it pill" + (g.noahh < 0 ? " warn" : "");
+      sp.textContent = "💰" + shortNoah(g.noahh) + "/sa";
+      sp.title = "Çantadaki Noah'ın saatlik değişimi (son " + g.noahm + " dk; satış dahil, tamir/alım düşülmüş): " + Math.round(g.noahh).toLocaleString("tr-TR");
+      box.appendChild(sp);
+    }
+    // EXP geliyor ama "Picked up" satırı yok: bilgi kutusu All sekmesinde kalmış
+    const noPick = !!(g && st === "game" && g.nopick && alertOn("coin"));
+    if (noPick) {
+      const sp = document.createElement("span");
+      sp.className = "p-it pill bad";
+      sp.textContent = "📋 Item sekmesi";
+      sp.title = "Bilgi kutusunda 5 dakikadır 'Picked up' satırı yok ama EXP geliyor. Kutu All sekmesinde kalmış olabilir: Item sekmesine geç (drop ve coin ancak orada doğru sayılır).";
+      box.prepend(sp);
+      // sesli uyarı yok (Nuri istemedi), sadece işaret
+    }
+    this.noPickLast = noPick;
+    const pb = this.tile.querySelector(".p-bag");
+    if (bag >= 0) { pb.textContent = bag === 0 ? "🎒DOLU" : "🎒" + bag; pb.className = "p-bag pill on " + (bag === 0 ? "bad" : bag <= BAG_WARN ? "warn" : ""); }
+    else pb.className = "p-bag pill";
+    const el = this.tile.querySelector(".p-game");
+    if (!st) { el.className = "p-game pill"; el.textContent = ""; }
+    else {
+      let [txt, cls] = st === "loading" ? ["yükleniyor %" + (g.pct || 0), "warn"] : (GAME_LABEL[st] || [st, ""]);
+      if (st === "game" && al) { txt = al === "dead" ? "☠ öldü" : "⚡ bağlantı koptu"; cls = "bad"; }
+      if (g.retry) txt = "🔄 " + (g.tries || 0) + ". deneme · " + txt;
+      else if (g.note && st !== "game") { txt = g.note; cls = "bad"; }
+      el.textContent = txt; el.title = g.note || "oyun / launcher durumu";
+      // oyundayken yer kaplamasın: sadece ölüm/DC varsa göster
+      el.className = "p-game pill " + (st === "game" && !al && !g.retry ? "" : "on ") + cls;
+    }
+    if (!st && g && g.note) { el.textContent = g.note; el.className = "p-game pill on bad"; }
+    // ilk bağlanışta değil, Start yeni geldiğinde ses
+    if (this.gameSt !== undefined && st === "ready" && this.gameSt !== "ready") startSound();
+    this.gameSt = st;
+    const rb = this.tile.querySelector(".b-retry");
+    rb.style.display = g ? "" : "none";
+    rb.style.background = g && g.retry ? "#2a6" : "";
+    rb.title = g && g.retry ? "Start'a kadar dene AÇIK — durdurmak için tıkla" : "Start'a kadar dene: 'bağlanamadı' gelince launcher'ı kapatıp yeniden açar; Start gelince durur";
+  }
+  updateOwner(){
+    const o = this.ownerName;
+    this.pill("p-own", o ? (this.isOwner ? "kontrol: sen" : "kontrol: " + o) : "kontrol: boşta", this.isOwner ? "ok" : o ? "warn" : "");
+    this.tile.querySelector(".b-take").style.display = this.isOwner || $("autotake").checked ? "none" : "";
+  }
+  onBinary(d){
+    if (d[0] === 0xA1) { this.onJPEG(d); return; }
+    if ((d[0] === 0x90 || d[0] === 0x9F) && d.length >= 5) {
+      const id = (d[1] | d[2]<<8 | d[3]<<16 | d[4]<<24) >>> 0;
+      const t0 = this.pending.get(id); if (t0 === undefined) return;
+      this.pending.delete(id);
+      if (d[0] === 0x9F) return;
+      const ms = performance.now() - t0;
+      this.rtts.push(ms); if (this.rtts.length > 20) this.rtts.shift();
+      const avg = this.rtts.reduce((a,b)=>a+b,0) / this.rtts.length;
+      this.pill("p-rtt", avg.toFixed(0) + " ms", avg < 30 ? "ok" : avg < 70 ? "warn" : "bad");
+      if (this.tabMs) { this.tabMs.textContent = avg.toFixed(0) + " ms"; this.tabMs.className = "ms " + (avg < 30 ? "ok" : avg < 70 ? "warn" : "bad"); }
+    }
+  }
+
+  // Eski Windows (7) makinesi: görüntü JPEG kare olarak WebSocket'ten gelir.
+  // Kareler canvas'a çizilir, canvas akışı aynı <video>'ya verilir (fare eşlemesi aynı kalır).
+  async onJPEG(d){
+    if (this.jpegBusy) return;
+    this.jpegBusy = true;
+    try {
+      const bmp = await createImageBitmap(new Blob([d.subarray(1)], { type: "image/jpeg" }));
+      let cv = this.jpegCanvas;
+      if (!cv) {
+        cv = this.jpegCanvas = document.createElement("canvas");
+        cv.width = bmp.width; cv.height = bmp.height;
+        this.jpegStream = cv.captureStream(0);
+      }
+      if (cv.width !== bmp.width || cv.height !== bmp.height) { cv.width = bmp.width; cv.height = bmp.height; }
+      cv.getContext("2d").drawImage(bmp, 0, 0);
+      bmp.close();
+      const tr = this.jpegStream.getVideoTracks()[0];
+      if (tr && tr.requestFrame) tr.requestFrame();
+      if (this.video.srcObject !== this.jpegStream) {
+        this.video.srcObject = this.jpegStream;
+        this.video.onloadeddata = () => { this.center.style.display = "none"; };
+        this.video.play().catch(() => {});
+      }
+      this.center.style.display = "none";
+      this.jpegFrames = (this.jpegFrames || 0) + 1;
+      const now = performance.now();
+      if (!this.jpegT0) this.jpegT0 = now;
+      if (now - this.jpegT0 > 2000) {
+        const fps = this.jpegFrames * 1000 / (now - this.jpegT0);
+        this.jpegFrames = 0; this.jpegT0 = now;
+        this.pill("p-path", `JPEG · ${cv.width}×${cv.height} ${fps.toFixed(fps < 2 ? 1 : 0)}fps`, "warn");
+      }
+    } catch (e) { console.warn(e); }
+    finally { this.jpegBusy = false; }
+  }
+
+  async startWebRTC(iceServers){
+    this.closePC();
+    const pc = new RTCPeerConnection({ iceServers });
+    this.pc = pc;
+    pc.addTransceiver("video", { direction: "recvonly" });
+    const dc = pc.createDataChannel("input", { ordered: true });
+    dc.binaryType = "arraybuffer";
+    dc.onopen = () => { if (this.pc === pc) this.dc = dc; };
+    dc.onmessage = ev => this.onBinary(new Uint8Array(ev.data));
+    pc.ontrack = ev => {
+      if (this.status && this.status.jpeg) return; // görüntü JPEG ile geliyor
+      try { ev.receiver.jitterBufferTarget = 0; } catch {}
+      try { ev.receiver.playoutDelayHint = 0; } catch {}
+      this.video.srcObject = ev.streams[0] || new MediaStream([ev.track]);
+      this.video.onloadeddata = () => { this.center.style.display = "none"; };
+    };
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === "failed") {
+        this.center.style.display = ""; this.center.textContent = "görüntü bağlantısı kurulamadı (ağ engelliyor olabilir — TURN gerekli). Klavye/fare yine çalışır.";
+        this.pill("p-path", "yol yok", "bad");
+      }
+    };
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    await new Promise(res => {
+      if (pc.iceGatheringState === "complete") return res();
+      const t = setTimeout(res, 2500);
+      pc.addEventListener("icegatheringstatechange", () => { if (pc.iceGatheringState === "complete") { clearTimeout(t); res(); } });
+    });
+    if (this.pc !== pc || !this.ws || this.ws.readyState !== 1) return;
+    this.ws.send(JSON.stringify({ type: "offer", sdp: pc.localDescription.sdp }));
+    if (active === this) this.sendJSON({ type: "focus", on: true });
+  }
+
+  sendJSON(o){ if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(o)); }
+  sendRaw(bytes){
+    const b = new Uint8Array(bytes);
+    if (this.dc && this.dc.readyState === "open") this.dc.send(b);
+    else if (this.ws && this.ws.readyState === 1) this.ws.send(b);
+  }
+  send(...bytes){ if (this.isOwner) this.sendRaw(bytes); }
+  take(){ this.sendJSON({ type: "take" }); }
+  release(){ this.sendJSON({ type: "release" }); }
+  ping(){
+    if (!this.ws || this.ws.readyState !== 1) return;
+    // WebSocket'i canlı tut (pingler veri kanalından gidince ws sessiz kalıyor)
+    if ((this.kaTick = (this.kaTick || 0) + 1) % 6 === 0) this.sendJSON({ type: "keepalive" });
+    for (const [id, t] of this.pending) if (performance.now() - t > 3000) this.pending.delete(id);
+    const id = this.seq++ >>> 0;
+    this.pending.set(id, performance.now());
+    this.sendRaw([0x10, id & 0xFF, (id>>8)&0xFF, (id>>16)&0xFF, (id>>>24)&0xFF]);
+  }
+  async stats(){
+    if (!this.pc) return;
+    try {
+      const st = await this.pc.getStats(); let pair, local, remote, inb;
+      st.forEach(r => { if (r.type === "transport" && r.selectedCandidatePairId) pair = st.get(r.selectedCandidatePairId); });
+      if (!pair) st.forEach(r => { if (r.type === "candidate-pair" && r.nominated && r.state === "succeeded") pair = r; });
+      st.forEach(r => { if (r.type === "inbound-rtp" && r.kind === "video") inb = r; });
+      if (pair) { local = st.get(pair.localCandidateId); remote = st.get(pair.remoteCandidateId); }
+      if (local && remote) {
+        const relay = local.candidateType === "relay" || remote.candidateType === "relay";
+        const host = local.candidateType === "host" && remote.candidateType === "host";
+        this.pill("p-path", relay ? "TURN" : host ? "yerel ağ" : "doğrudan", relay ? "warn" : "ok");
+      }
+      if (inb && !(this.status && this.status.jpeg)) {
+        // Donma bekçisi: 6 sn boyunca yeni kare gelmezse görüntü bağlantısını yenile
+        const fd = inb.framesDecoded || 0;
+        if (fd !== this.lastFrames) { this.lastFrames = fd; this.frozenSince = 0; }
+        else if (!this.paused && !this.off && !document.hidden) {
+          this.frozenSince = this.frozenSince || performance.now();
+          if (performance.now() - this.frozenSince > 6000 && performance.now() - (this.healedAt || 0) > 15000) {
+            this.healedAt = performance.now(); this.frozenSince = 0;
+            console.log(this.m.name + ": görüntü dondu, yenileniyor");
+            this.startWebRTC(this.ice || []);
+            return;
+          }
+        }
+        const fps = inb.framesPerSecond || 0, w = inb.frameWidth, h = inb.frameHeight;
+        this.pill("p-path", (this.tile.querySelector(".p-path").textContent.split(" ·")[0] || "") + (w ? ` · ${w}×${h} ${fps|0}fps` : ""), this.tile.querySelector(".p-path").className.split(" ").pop());
+      }
+    } catch {}
+  }
+}
+
+// ---------- Seçim, büyütme, kontrol
+let conns = [];
+let active = null, capture = false, swallow = false;
+const held = new Set();
+
+function rebuild(){
+  conns.forEach(c => c.close());
+  $("grid").innerHTML = "";
+  if (!machines.length) {
+    $("grid").innerHTML = `<div id="empty"><h3>Henüz makine yok</h3>Sağ üstteki <b>⚙</b> menüsünden <b>+ Makine</b> ile oyun PC'lerini ekle.
+      Her PC'nin adresi ve erişim kodu, o PC'de açık olan uplaj-agent penceresinde yazar.<br><br>
+      Liste kodun varsa ⚙ → <b>Makine listesi</b>'ne basıp yapıştır, bütün makineler tek seferde eklenir.</div>`;
+  }
+  conns = machines.map((m, i) => new Conn(m, i));
+  active = null; capture = false;
+  if (conns.length) setActive(conns[0], false);
+  applyLayout();
+}
+setInterval(() => conns.forEach(c => c.itemNag()), 15000);
+
+function setActive(c, focusVideo = true){
+  if (active === c) return;
+  if (active) { releaseKeys(); active.tile.classList.remove("active", "capture"); active.sendJSON({ type: "focus", on: false }); }
+  stopCapture();
+  active = c;
+  if (!c) return;
+  c.tile.classList.add("active");
+  if (document.body.classList.contains("solo") || document.body.classList.contains("tabs")) applyLayout();
+  c.sendJSON({ type: "focus", on: true });
+  if (focusVideo) c.video.focus();
+}
+
+// ---------- Düzen: 1/2/4/6/8/9'lu, ekrana sığdır. Fazlası sonraki sayfada.
+// Ekranda olmayan makinelerin görüntüsü durdurulur (kota harcamasın).
+const LAYOUTS = { 1:[1,1], 2:[2,1], 4:[2,2], 6:[3,2], 8:[4,2], 9:[3,3] };
+let page = 0;
+// Grid'de görünecek makineler (boş = hepsi). Sadece 1/2/4/6/8/9'lu düzende geçerli.
+const pkey = m => m.id || m.url;
+let picked = new Set(store.get("uplaj.picked", []));
+const savePicked = () => store.set("uplaj.picked", [...picked]);
+function shown(){ // grid'de sırayla gösterilecekler
+  const L = LAYOUTS[$("layout").value];
+  const sel = conns.filter(c => picked.has(pkey(c.m)));
+  return L && sel.length ? sel : conns;
+}
+function buildPick(){
+  const box = $("pickBox"); box.innerHTML = "";
+  conns.forEach(c => {
+    const l = document.createElement("label");
+    const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = picked.has(pkey(c.m));
+    cb.onchange = () => { cb.checked ? picked.add(pkey(c.m)) : picked.delete(pkey(c.m)); savePicked(); page = 0; applyLayout(); };
+    l.append(cb, document.createTextNode(c.m.name)); box.appendChild(l);
+  });
+  const f = document.createElement("div"); f.className = "pk-foot";
+  const all = document.createElement("button"); all.textContent = "Hepsi";
+  all.onclick = () => { picked.clear(); savePicked(); page = 0; buildPick(); applyLayout(); };
+  const ok = document.createElement("button"); ok.textContent = "Tamam"; ok.onclick = () => box.classList.remove("on");
+  f.append(all, ok); box.appendChild(f);
+}
+function buildAlerts(){
+  const box = $("alBox"); box.innerHTML = "";
+  for (const [k, label] of ALERT_KINDS) {
+    const l = document.createElement("label"), cb = document.createElement("input");
+    cb.type = "checkbox"; cb.checked = alertOn(k);
+    cb.onchange = () => { const a = store.get("uplaj.alerts", {}) || {}; a[k] = cb.checked; store.set("uplaj.alerts", a); };
+    l.append(cb, " " + label); box.appendChild(l);
+  }
+  // KS uyarısı hangi makinelerde açık
+  const h = document.createElement("div"); h.textContent = "KS uyarısı açık makineler:"; h.style.cssText = "margin-top:6px;color:var(--dim)"; box.appendChild(h);
+  for (const m of machines) {
+    const l = document.createElement("label"), cb = document.createElement("input");
+    cb.type = "checkbox"; cb.checked = !ksOff(m.name);
+    cb.onchange = () => {
+      const cur = store.get("uplaj.ksOff", null) || Object.fromEntries(machines.filter(x => ksOff(x.name)).map(x => [x.name, true]));
+      cur[m.name] = !cb.checked; store.set("uplaj.ksOff", cur);
+    };
+    l.append(cb, " " + m.name); box.appendChild(l);
+  }
+}
+$("alBtn").onclick = e => { e.stopPropagation(); const b = $("alBox"); if (!b.classList.contains("on")) buildAlerts(); b.classList.toggle("on"); };
+$("alBox").onclick = e => e.stopPropagation();
+document.addEventListener("click", () => $("alBox").classList.remove("on"));
+$("cfgBtn").onclick = e => { e.stopPropagation(); $("cfgBox").classList.toggle("on"); };
+$("cfgBox").onclick = e => e.stopPropagation();
+document.addEventListener("click", () => $("cfgBox").classList.remove("on"));
+$("pick").onclick = e => { e.stopPropagation(); const b = $("pickBox"); if (!b.classList.contains("on")) buildPick(); b.classList.toggle("on"); };
+$("pickBox").onclick = e => e.stopPropagation();
+document.addEventListener("click", () => $("pickBox").classList.remove("on"));
+$("layout").value = store.get("uplaj.layout", "auto");
+function buildTabs(){
+  const bar = $("tabbar"); bar.innerHTML = "";
+  conns.forEach((c, i) => {
+    const b = document.createElement("button");
+    b.innerHTML = `<b></b><span class="ms">– ms</span>`; b.title = "Ctrl+Alt+" + (i + 1);
+    b.querySelector("b").textContent = c.m.name;
+    c.tabBtn = b; c.tabMs = b.querySelector(".ms");
+    b.onclick = () => { setActive(c); };
+    bar.appendChild(b);
+  });
+}
+function applyLayout(){
+  const v = $("layout").value, L = LAYOUTS[v];
+  const tabs = v === "tabs";
+  document.body.classList.toggle("tabs", tabs);
+  if (tabs && document.body.classList.contains("solo")) { document.body.classList.remove("solo"); $("solo").textContent = "Büyüt"; }
+  if (tabs && (!conns[0] || !conns[0].tabBtn || conns[0].tabBtn.parentNode !== $("tabbar"))) buildTabs();
+  conns.forEach(c => c.tabBtn && c.tabBtn.classList.toggle("on", c === active));
+  const solo = document.body.classList.contains("solo");
+  document.body.classList.toggle("fixed", !!L);
+  let per = conns.length;
+  if (L) {
+    let [cols, rows] = L;
+    if (innerHeight > innerWidth && cols > rows) [cols, rows] = [rows, cols]; // dik ekranda çevir
+    $("grid").style.setProperty("--cols", cols); $("grid").style.setProperty("--rows", rows);
+    per = cols * rows;
+  }
+  const vis = shown();
+  // silinmiş makinelerin seçimi kalmasın
+  if (conns.length && [...picked].some(k => !conns.some(c => pkey(c.m) === k))) { picked = new Set([...picked].filter(k => conns.some(c => pkey(c.m) === k))); savePicked(); }
+  $("pick").classList.toggle("has", vis.length < conns.length);
+  $("pick").textContent = vis.length < conns.length ? `Makineler ${vis.length}/${conns.length}` : "Makineler";
+  const pages = Math.max(1, Math.ceil(vis.length / per));
+  page = Math.min(page, pages - 1);
+  $("pager").classList.toggle("many", pages > 1);
+  $("pgText").textContent = `${page + 1}/${pages}`;
+  // Büyüt modu: sağdaki küçükler hep aynı sırada; büyüyen makinenin yerinde boş kutu kalır
+  let slot = $("grid").querySelector(".slot");
+  if (!slot) { slot = document.createElement("div"); slot.className = "slot"; $("grid").appendChild(slot); }
+  $("grid").style.setProperty("--srows", Math.max(1, conns.length));
+  conns.forEach((c, i) => {
+    if (solo && c === active) { c.tile.style.gridColumn = "1"; c.tile.style.gridRow = `1 / span ${Math.max(1, conns.length)}`; }
+    else if (solo) { c.tile.style.gridColumn = "2"; c.tile.style.gridRow = String(i + 1); }
+    else { c.tile.style.gridColumn = ""; c.tile.style.gridRow = ""; }
+  });
+  if (solo && active) { slot.style.gridColumn = "2"; slot.style.gridRow = String(conns.indexOf(active) + 1); slot.textContent = active.m.name + " büyükte"; }
+  conns.forEach((c, i) => {
+    const vi = vis.indexOf(c);
+    const off = !solo && !!L && (vi < 0 || Math.floor(vi / per) !== page);
+    c.tile.classList.toggle("off", off);
+    if (off && !c.off) { c.off = true; c.sendJSON({ type: "pause" }); c.closePC(); c.paused = true; }
+    else if (!off && c.off) { c.off = false; if (c.paused && !idlePaused && !document.hidden) { c.paused = false; c.reconnect(); } }
+  });
+}
+function showConn(c){ // Ctrl+Alt+n ile başka sayfadaki makineye geçince o sayfaya git
+  const L = LAYOUTS[$("layout").value]; if (!L) return;
+  let vis = shown();
+  if (!vis.includes(c)) { picked.add(pkey(c.m)); savePicked(); vis = shown(); } // seçili değilse gride ekle
+  const np = Math.floor(vis.indexOf(c) / (L[0] * L[1]));
+  if (np !== page) { page = np; applyLayout(); }
+}
+$("layout").onchange = () => { store.set("uplaj.layout", $("layout").value); page = 0; applyLayout(); };
+$("pgPrev").onclick = () => { page = Math.max(0, page - 1); applyLayout(); };
+$("pgNext").onclick = () => { page++; applyLayout(); };
+addEventListener("resize", () => { if (LAYOUTS[$("layout").value]) applyLayout(); });
+
+function toggleSolo(force){
+  const on = force === undefined ? !document.body.classList.contains("solo") : force;
+  document.body.classList.toggle("solo", on);
+  $("solo").textContent = on ? "Grid" : "Büyüt";
+  applyLayout();
+}
+$("solo").onclick = () => toggleSolo();
+
+function startCapture(){
+  if (!active) return;
+  capture = true;
+  active.tile.classList.add("capture");
+  active.tile.classList.toggle("showcursor", $("mode").value === "abs");
+  active.video.focus();
+  if ($("mode").value === "rel" && !document.pointerLockElement) {
+    active.video.requestPointerLock({ unadjustedMovement: true }).catch(() => active.video.requestPointerLock());
+  }
+}
+function stopCapture(){
+  if (capture) releaseKeys();
+  capture = false;
+  conns.forEach(c => c.tile.classList.remove("capture"));
+  if (document.pointerLockElement) document.exitPointerLock();
+}
+function releaseKeys(){ held.clear(); if (active) active.send(0x07); }
+
+// Çift tık = büyüt. Sadece seçme tıklamasının hemen ardından sayılır; oyundayken
+// (kontrol açıkken) yapılan çift tıklar oyuna gider, panel karışmaz.
+let selClick = null;
+function onTileMouseDown(c, e){
+  if (e.target.closest("button")) return;
+  if (e.button === 0 && selClick && selClick.c === c && Date.now() - selClick.t < 400 && !e.target.closest(".bar")) {
+    selClick = null; swallow = true; e.preventDefault();
+    if (!document.body.classList.contains("solo") && !document.body.classList.contains("tabs")) toggleSolo(true);
+    return;
+  }
+  // kontrol bu arada başkasına geçtiyse: tıklayınca geri al (ayar açıksa)
+  if (active === c && capture && !c.isOwner && $("autotake").checked) c.take();
+  // seçme/başlatma tıklaması oyuna tıklama olarak gitmesin
+  if (active !== c || !capture) {
+    swallow = true; e.preventDefault();
+    if (e.button === 0 && !e.target.closest(".bar")) selClick = { c, t: Date.now() };
+    if (active !== c) setActive(c);
+    claim(c); startCapture(); return;
+  }
+}
+// Başlığa (isim + ms) çift tık: her zaman büyüt / grid'e dön
+function onBarDblClick(c, e){
+  if (e.target.closest("button") || document.body.classList.contains("tabs")) return;
+  const solo = document.body.classList.contains("solo");
+  if (solo && active === c) { toggleSolo(false); return; }
+  if (active !== c) setActive(c);
+  toggleSolo(true);
+}
+
+document.addEventListener("pointerlockchange", () => { if (!document.pointerLockElement && $("mode").value === "rel") stopCapture(); });
+window.addEventListener("blur", stopCapture);
+// Sekme 20 sn gizli kalırsa görüntüyü durdur (TURN kotası harcanmasın), geri gelince devam et
+let hideTimer = null;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    stopCapture();
+    // Görüntüyü KESME (geri dönünce bağlantı baştan kurulup ekranlar kararıyordu);
+    // 20 sn sonra izleme moduna (2 kare/sn, küçük) geç: kota az gider, dönünce anında görünür.
+    hideTimer = setTimeout(() => { if (!liteMode) setLite(true); }, 20000);
+  } else {
+    clearTimeout(hideTimer);
+    lastActivity = Date.now();
+    if (liteMode) setLite(false);
+    conns.forEach(c => { if (c.paused && !c.off) { c.paused = false; c.reconnect(); } });
+  }
+});
+// Kimse kullanmıyorsa 10 dk sonra İZLEME MODU: görüntü durmaz, saniyede 2 kare
+// küçük görüntüye geçer (DC kontrolü için yeterli, çok az kota). Hareket edince normale döner.
+const IDLE_MS = 10 * 60 * 1000;
+let lastActivity = Date.now(), idlePaused = false, liteMode = false;
+const liteBar = document.createElement("div");
+liteBar.style.cssText = "position:fixed;left:50%;bottom:10px;transform:translateX(-50%);display:none;background:#f5a524;color:#000;font-weight:600;padding:5px 12px;border-radius:999px;z-index:50;font-size:12px;pointer-events:none";
+liteBar.textContent = "İzleme modu: saniyede 2 kare, 720p (kota tasarrufu) — fareyi oynatınca normale döner";
+document.body.appendChild(liteBar);
+function setLite(on){
+  liteMode = on; liteBar.style.display = on ? "" : "none";
+  conns.forEach(c => c.sendJSON({ type: "lite", on }));
+}
+function activity(){
+  lastActivity = Date.now();
+  if (liteMode) setLite(false);
+}
+["mousemove", "mousedown", "keydown", "wheel", "touchstart"].forEach(t => document.addEventListener(t, activity, { passive: true, capture: true }));
+setInterval(() => {
+  // Kontrol açık unutulsa da (tıklayıp içeride kalınsa da) 10 dk hareketsizlikte izleme moduna geç
+  if (liteMode || Date.now() - lastActivity < IDLE_MS) return;
+  if (capture) stopCapture();
+  setLite(true);
+}, 15000);
+document.addEventListener("contextmenu", e => { if (e.target.closest(".tile")) e.preventDefault(); });
+document.addEventListener("mousedown", e => { if (capture && !e.target.closest(".tile")) stopCapture(); });
+
+// Fare
+function videoPoint(c, e){
+  const v = c.video, r = v.getBoundingClientRect();
+  const vw = v.videoWidth || 16, vh = v.videoHeight || 9;
+  const s = Math.min(r.width / vw, r.height / vh);
+  const w = vw * s, h = vh * s, ox = r.left + (r.width - w) / 2, oy = r.top + (r.height - h) / 2;
+  return [Math.min(1, Math.max(0, (e.clientX - ox) / w)), Math.min(1, Math.max(0, (e.clientY - oy) / h))];
+}
+document.addEventListener("mousemove", e => {
+  if (!capture || !active) return;
+  if ($("mode").value !== "rel" && onPanelUI(e)) return;
+  if ($("mode").value === "rel") {
+    if (e.movementX || e.movementY) active.send(0x04, ...u16(e.movementX), ...u16(e.movementY));
+  } else if (e.target.closest(".tile") === active.tile) {
+    const [x, y] = videoPoint(active, e);
+    active.send(0x03, ...u16(Math.round(x * 32767)), ...u16(Math.round(y * 32767)));
+  }
+});
+// Panelin kendi düğmeleri/menüleri (OTP, ⌨, ⚙ …) karşı PC'ye tıklama olarak gitmesin
+const onPanelUI = e => !!(e.target.closest && e.target.closest(".bar, .otpmenu, button, dialog"));
+const btn = e => { if (swallow) { if (e.type === "mouseup") swallow = false; return; } if (!capture || !active) return; if (onPanelUI(e)) return; if ($("mode").value === "abs" && e.target.closest(".tile") !== active.tile) return; e.preventDefault(); active.send(0x05, e.buttons & 0x1F); };
+document.addEventListener("mousedown", btn);
+document.addEventListener("mouseup", btn);
+let wheelAcc = 0;
+document.addEventListener("wheel", e => {
+  if (!capture || !active) return;
+  e.preventDefault();
+  wheelAcc += e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+  while (Math.abs(wheelAcc) >= 100) { const s = wheelAcc > 0 ? -1 : 1; active.send(0x06, s & 0xFF); wheelAcc += s * 100; }
+}, { passive: false });
+
+// Klavye
+function usageOf(e){
+  if (e.code === "MetaLeft" || e.code === "MetaRight") return $("cmdctrl").checked ? 0xE0 : 0;
+  return HID[e.code] || 0;
+}
+document.addEventListener("keydown", e => {
+  // Kısayollar: Ctrl+Alt+1..9 makine seç, Ctrl+Alt+0 kontrolü bırak
+  if (e.ctrlKey && e.altKey && /^Digit\d$/.test(e.code)) {
+    e.preventDefault();
+    const n = +e.code.slice(5);
+    if (n === 0) { stopCapture(); return; }
+    const c = conns[n - 1];
+    if (c) { showConn(c); setActive(c); claim(c); startCapture(); }
+    return;
+  }
+  if (!capture || !active) return;
+  // Esc: kontrolü bırak (fare karşıda olduğu yerde kalır). Oyuna Esc göndermek için Shift+Esc.
+  if (e.code === "Escape") {
+    e.preventDefault();
+    if (!e.shiftKey) { stopCapture(); flash(active, "kontrol bırakıldı · tekrar almak için ekrana tıkla · oyuna Esc: Shift+Esc"); return; }
+    for (const h of [0xE1, 0xE5]) if (held.has(h)) { held.delete(h); active.send(0x02, h); }
+    if (!held.has(0x29)) { held.add(0x29); active.send(0x01, 0x29); }
+    return;
+  }
+  // Ctrl+V / Cmd+V: BU bilgisayarda kopyalanan metni (ör. OTP kodu) oyuna yazar
+  if ((e.ctrlKey || e.metaKey) && e.code === "KeyV" && !e.altKey) {
+    for (const h of [...held]) { held.delete(h); active.send(0x02, h); } // basılı Ctrl/Cmd'yi karşıda bırak
+    pasteArmed = active;
+    clearTimeout(pasteTimer);
+    pasteTimer = setTimeout(() => { if (pasteArmed) { const c = pasteArmed; pasteArmed = null; navigator.clipboard.readText().then(t => pasteToRemote(c, t)).catch(() => {}); } }, 250);
+    return; // preventDefault yok: tarayıcı "paste" olayını üretsin
+  }
+  e.preventDefault();
+  const u = usageOf(e); if (!u || held.has(u)) return;
+  held.add(u); active.send(0x01, u);
+});
+let pasteArmed = null, pasteTimer = null;
+function pasteToRemote(c, txt){
+  txt = String(txt || "").trim();
+  if (!c || !txt) return;
+  if (txt.length > 64) { flash(c, "pano çok uzun, yazılmadı"); return; }
+  const bad = untypeable(txt);
+  if (bad.length) { flash(c, "yazılamayan karakter: " + [...new Set(bad)].join(" ")); return; }
+  // Sadece rakamsa (OTP kodu) yazdıktan sonra Enter'a da bas
+  const otp = /^\d{4,8}$/.test(txt);
+  runSteps(c, otp ? [["text", txt], ["key", "Enter"]] : [["text", txt]]);
+  flash(c, (otp ? "✓ OTP girildi: " : "✓ yapıştırıldı: ") + (txt.length > 12 ? txt.slice(0, 12) + "…" : txt));
+}
+function flash(c, msg){
+  const d = document.createElement("div");
+  d.textContent = msg;
+  d.style.cssText = "position:absolute;left:50%;top:40px;transform:translateX(-50%);background:#000c;color:#fff;padding:6px 12px;border-radius:8px;z-index:6;pointer-events:none;font-size:13px";
+  c.tile.appendChild(d); setTimeout(() => d.remove(), 1800);
+}
+document.addEventListener("paste", e => {
+  if (!capture || !active || !pasteArmed) return;
+  e.preventDefault();
+  const c = pasteArmed; pasteArmed = null; clearTimeout(pasteTimer);
+  pasteToRemote(c, e.clipboardData && e.clipboardData.getData("text"));
+});
+document.addEventListener("keyup", e => {
+  if (!capture || !active) return;
+  e.preventDefault();
+  if (e.code === "MetaLeft" || e.code === "MetaRight") {
+    for (const h of [...held]) if (h < 0xE0) { held.delete(h); active.send(0x02, h); }
+  }
+  const u = usageOf(e); if (!u) return;
+  held.delete(u); active.send(0x02, u);
+});
+
+// ---------- Üst butonlar
+$("takeAll").onclick = () => conns.forEach(c => c.take());
+$("releaseAll").onclick = () => { stopCapture(); conns.forEach(c => c.release()); };
+// Elle oyna: hepsinde aç / kapat
+async function manualAll(on){
+  const res = await Promise.all(conns.map(c => fetch(apiBase(c.m) + "/manual?on=" + (on ? 1 : 0), { method: "POST", headers: { "X-Uplaj-Token": c.m.token }, signal: AbortSignal.timeout(8000) })
+    .then(r => r.ok ? null : c.m.name + ": " + r.status).catch(e => c.m.name + ": bağlanamadı")));
+  const bad = res.filter(Boolean);
+  if (bad.length) alert((on ? "Elle oyna açılamadı:\n" : "Elle oyna kapatılamadı:\n") + bad.join("\n"));
+  refreshEarn();
+}
+$("manAll").onclick = () => { if (confirm("Bütün makinelerde 'Elle oyna' açılsın mı? Program satış, PT, Genie, pot gibi hiçbir şeye dokunmaz.")) manualAll(true); };
+$("autoAll").onclick = () => manualAll(false);
+
+// ---------- Kazanç özeti: makine başına saatlik Noah değişimi, slot slot toplam
+function shortNoah(n){
+  const a = Math.abs(n), sg = n < 0 ? "−" : "+";
+  return sg + (a >= 1e9 ? (a / 1e9).toFixed(2) + "B" : a >= 1e6 ? (a / 1e6).toFixed(1) + "M" : a >= 1e3 ? Math.round(a / 1e3) + "K" : String(Math.round(a)));
+}
+const SLOT_R = 60; // aynı slottakiler birbirine bu kadar yakın
+const earnInfo = new Map(); // makine adı -> { pos, manual, slot }
+let earnSlots = store.get("uplaj.earnSlots", {}); // makine adı -> son slot konumu [x,y]
+async function refreshEarn(){
+  await Promise.all(conns.map(async c => {
+    try {
+      const r = await fetch(apiBase(c.m) + "/stash/status", { headers: { "X-Uplaj-Token": c.m.token }, signal: AbortSignal.timeout(8000) });
+      if (!r.ok) return;
+      const st = await r.json();
+      const pos = st.pos && st.pos.length === 2 ? st.pos : null;
+      // kasabada değilse (Ruber'e 150'den uzak) bulunduğu yer slottur
+      if (pos && Math.hypot(pos[0] - 538, pos[1] - 563) > 150) earnSlots[c.m.name] = pos;
+      earnInfo.set(c.m.name, { manual: !!st.manual });
+    } catch (e) {}
+  }));
+  store.set("uplaj.earnSlots", earnSlots);
+  renderEarn();
+}
+function renderEarn(){
+  const box = $("earn"); if (!box) return;
+  const groups = []; let total = 0, n = 0, man = 0;
+  for (const c of conns) {
+    const g = c.status && c.status.game;
+    if (earnInfo.get(c.m.name)?.manual) man++;
+    if (!g || !(g.noahm > 0)) continue;
+    total += g.noahh; n++;
+    const p = earnSlots[c.m.name];
+    let grp = p && groups.find(x => Math.hypot(x.p[0] - p[0], x.p[1] - p[1]) <= SLOT_R);
+    if (!grp) { grp = { p: p || [0, 0], sum: 0, who: [], none: !p }; groups.push(grp); }
+    grp.sum += g.noahh; grp.who.push(c.m.name + " " + shortNoah(g.noahh));
+  }
+  groups.sort((a, b) => a.none - b.none || a.p[0] - b.p[0]);
+  const fmt = x => Math.round(x).toLocaleString("tr-TR");
+  let html = n ? `<span class="e${total < 0 ? " neg" : ""}" title="${n} makine, saatlik net: ${fmt(total)}">💰 Toplam <b>${shortNoah(total)}/sa</b></span>` : "";
+  groups.forEach((g, i) => { html += `<span class="e${g.sum < 0 ? " neg" : ""}" title="${g.none ? "Slotu henüz bilinmeyen" : "Slot " + g.p.join(",")}:\n${g.who.join("\n")}">${g.none ? "?" : "Slot " + (i + 1)} <b>${shortNoah(g.sum)}</b></span>`; });
+  if (man) html += `<span class="e" style="border-color:var(--warn)" title="Elle oyna açık makine sayısı">✋ ${man} elle</span>`;
+  box.innerHTML = html;
+}
+setInterval(refreshEarn, 60000);
+setInterval(renderEarn, 10000);
+setTimeout(refreshEarn, 3000);
+$("share").onclick = () => {
+  const code = btoa(unescape(encodeURIComponent(JSON.stringify(machines.map(({name,url,token,otp,off}) => ({name,url,token,otp: otp || "", off: off || [], otpUrl: store.get("uplaj.otpUrl", "")}))))));
+  const input = prompt("Bu kodu ortağına gönder. Ortağın kendi panelinde 'Liste'ye basıp bu kutuya yapıştırınca bütün makineler eklenir.\n\nBaşkasından kod aldıysan buraya yapıştırıp Tamam'a bas:", code);
+  if (!input || input === code) return;
+  try {
+    const list = JSON.parse(decodeURIComponent(escape(atob(input.trim()))));
+    if (!Array.isArray(list)) throw 0;
+    machines = list.map((m, i) => ({ id: Date.now() + i, name: String(m.name), url: String(m.url), token: String(m.token), otp: String(m.otp || ""), off: Array.isArray(m.off) ? m.off.map(String) : [] }));
+    const ou = list.map(m => m.otpUrl).find(Boolean); if (ou) store.set("uplaj.otpUrl", String(ou));
+    saveMachines(); rebuild();
+  } catch { alert("Kod okunamadı."); }
+};
+
+// ---------- Makine ekle / düzenle
+let editing = null;
+function openDialog(m){
+  stopCapture();
+  editing = m || null;
+  $("dlgTitle").textContent = m ? "Makineyi düzenle" : "Makine ekle";
+  $("fName").value = m ? m.name : "kvm" + (machines.length + 1);
+  const onAgent = location.protocol.startsWith("http") && !location.hostname.endsWith("github.io");
+  $("fUrl").value = m ? m.url : (machines.length || !onAgent ? "" : location.origin);
+  $("fToken").value = m ? m.token : "";
+  $("fChars").innerHTML = `<div class="charhead"><span>Karakter adı</span><span>Hesap ID (giriş adı)</span><span>OTP seed</span><span></span></div>`;
+  const rows = m ? parseOtp(m.otp) : [];
+  (rows.length ? rows : [{ name: "", id: "", seed: "" }]).forEach(addCharRow);
+  $("fItems").innerHTML = ITEMS.map(d => `<label style="display:inline-flex;align-items:center;gap:4px;margin:0;font-weight:400"><input type="checkbox" data-k="${d.key}" style="width:auto;margin:0"${m && (m.off || []).includes(d.key) ? "" : " checked"}>${d.icon} ${d.tr[0].toUpperCase() + d.tr.slice(1)}</label>`).join("");
+  $("fOtpUrl").value = store.get("uplaj.otpUrl", "");
+  $("fPass").value = store.get("uplaj.pass", ""); $("fPass").type = "password"; $("fPassShow").textContent = "Göster";
+  $("fDel").style.display = m ? "" : "none";
+  $("dlg").showModal();
+}
+function addCharRow(x){
+  const r = document.createElement("div"); r.className = "charrow";
+  r.innerHTML = `<input class="cName" placeholder="Okcu"><input class="cId" placeholder="hesabim123" autocomplete="off"><input class="cSeed" placeholder="5dbe…" autocomplete="off"><button type="button" title="Sil">×</button>`;
+  r.querySelector(".cName").value = x.name || ""; r.querySelector(".cId").value = x.id || ""; r.querySelector(".cSeed").value = x.seed || "";
+  r.querySelector("button").onclick = () => r.remove();
+  $("fChars").appendChild(r);
+}
+$("fAddChar").onclick = () => addCharRow({});
+$("fPassShow").onclick = () => { const p = $("fPass"); p.type = p.type === "password" ? "text" : "password"; $("fPassShow").textContent = p.type === "password" ? "Göster" : "Gizle"; };
+const charsText = () => [...$("fChars").querySelectorAll(".charrow")].map(r => {
+  const v = cls => r.querySelector(cls).value.replace(/[|\n]/g, " ").trim();
+  const name = v(".cName"), id = v(".cId"), seed = v(".cSeed").replace(/\s+/g, "");
+  return (id || seed) ? `${name || "karakter"} | ${id} | ${seed}` : "";
+}).filter(Boolean).join("\n");
+$("add").onclick = () => openDialog(null);
+$("fCancel").onclick = () => $("dlg").close();
+$("fDel").onclick = () => { if (editing && confirm(editing.name + " silinsin mi?")) { machines = machines.filter(x => x !== editing); saveMachines(); $("dlg").close(); rebuild(); } };
+$("fSave").onclick = () => {
+  let url = $("fUrl").value.trim();
+  url = url.replace(/^(wss?|https?):?\/*/i, m => m.toLowerCase().startsWith("ws") ? "http" + m.slice(2).replace(/:?\/*$/, "://") : m.replace(/:?\/*$/, "://")).replace(/\/+$/, "");
+  // alan adı (ko1.hemenrandevum.com gibi) -> https, IP adresi -> http
+  if (url && !/^https?:\/\//.test(url)) url = (/^[\d.]+(:\d+)?$/.test(url) ? "http://" : "https://") + url;
+  if (/^http:\/\/[\d.]+$/.test(url)) url += ":8780";
+  const m = { id: editing ? editing.id : Date.now(), name: $("fName").value.trim() || "makine", url, token: $("fToken").value.trim(), otp: charsText(), off: [...$("fItems").querySelectorAll("input:not(:checked)")].map(x => x.dataset.k) };
+  let ou = $("fOtpUrl").value.trim(); if (ou && !/^https?:\/\//.test(ou)) ou = "https://" + ou;
+  store.set("uplaj.otpUrl", ou);
+  store.set("uplaj.pass", $("fPass").value);
+  if (!m.url || !m.token) { alert("Adres ve erişim kodu gerekli."); return; }
+  if (location.protocol === "https:" && m.url.startsWith("http:")) alert("Uyarı: Bu panel https ile açık; http:// adreslere tarayıcı izin vermez. Paneli http:// adresten aç ya da makineye https adresi ver.");
+  machines = editing ? machines.map(x => x === editing ? m : x) : [...machines, m];
+  saveMachines(); $("dlg").close(); rebuild();
+};
+
+// ---------- Güncelleme
+// Bir makinede daha yeni sürüm varsa, eski olanlar onu kendisi çeker (otomatik).
+const verNewer = (a, b) => { const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i]||0) !== (y[i]||0)) return (x[i]||0) > (y[i]||0); } return false; };
+const apiBase = m => m.url.replace(/\/+$/, "");
+const triedPull = new Set();
+async function updateCall(c, path, body){
+  c.updating = true; c.pill("p-ver", "güncelleniyor…", "warn");
+  try {
+    const r = await fetch(apiBase(c.m) + path, { method: "POST", headers: { "X-Uplaj-Token": c.m.token, "Content-Type": "application/octet-stream" }, body });
+    const t = await r.text();
+    if (!r.ok) throw new Error(t.trim());
+    const j = JSON.parse(t);
+    c.pill("p-ver", "v" + j.to + " — yeniden başlıyor", "ok");
+    setTimeout(() => { c.updating = false; }, 20000);
+  } catch (e) {
+    c.updating = false;
+    c.pill("p-ver", "güncellenemedi", "bad");
+    c.tile.querySelector(".p-ver").title = String(e.message || e);
+  }
+}
+function autoUpdate(){
+  const live = conns.filter(c => c.status.version && c.ws && c.ws.readyState === 1);
+  if (live.length < 2) return;
+  const src = live.reduce((a, b) => verNewer(b.status.version, a.status.version) ? b : a);
+  for (const c of live) {
+    if (c === src || c.updating || !verNewer(src.status.version, c.status.version)) continue;
+    if (!verNewer(c.status.version, "0.3.9")) continue; // 0.3.x güncellemeyi bilmez, elle kopyalanmalı
+    if (/laptop/i.test(c.m.name)) continue; // laptop: erişim kopabiliyor, sadece elle güncellenir
+    const key = c.m.id + ">" + src.status.version;
+    if (triedPull.has(key)) continue;
+    triedPull.add(key);
+    updateCall(c, `/update/pull?from=${encodeURIComponent(apiBase(src.m))}&fromToken=${encodeURIComponent(src.m.token)}`, null);
+  }
+}
+$("upd").onclick = e => {
+  stopCapture();
+  if (e.shiftKey) { $("updFile").value = ""; $("updFile").click(); return; }
+  const live = conns.filter(c => c.status.version && c.ws && c.ws.readyState === 1);
+  if (!live.length) { alert("Bağlı makine yok."); return; }
+  const old = live.filter(c => !verNewer(c.status.version, "0.4.1"));
+  if (old.length) alert(old.map(c => c.m.name).join(", ") + " bu butonu bilmiyor; programı kapatıp açman yeterli, açılışta kendisi güncellenir.");
+  const ok = live.filter(c => !old.includes(c));
+  if (!ok.length) return;
+  if (!confirm("İnternetteki son sürüm şu makinelere kurulsun mu?\n" + ok.map(c => c.m.name + " (v" + c.status.version + ")").join("\n") + "\n\nGüncel olanlar dokunulmadan kalır.")) return;
+  ok.forEach(async c => {
+    c.updating = true; c.pill("p-ver", "kontrol ediliyor…", "warn");
+    try {
+      const r = await fetch(apiBase(c.m) + "/update/online", { method: "POST", headers: { "X-Uplaj-Token": c.m.token } });
+      const t = (await r.text()).trim();
+      if (r.ok) { c.pill("p-ver", "v" + JSON.parse(t).to + " — yeniden başlıyor", "ok"); setTimeout(() => { c.updating = false; }, 20000); }
+      else { c.updating = false; c.pill("p-ver", t.startsWith("zaten güncel") ? "v" + c.status.version + " ✓ güncel" : "güncellenemedi", t.startsWith("zaten güncel") ? "ok" : "bad"); c.tile.querySelector(".p-ver").title = t; }
+    } catch (err) { c.updating = false; c.pill("p-ver", "güncellenemedi", "bad"); c.tile.querySelector(".p-ver").title = String(err); }
+  });
+};
+$("updFile").onchange = async () => {
+  const f = $("updFile").files[0]; if (!f) return;
+  const buf = new Uint8Array(await f.arrayBuffer());
+  const txt = new TextDecoder("latin1").decode(buf);
+  const m = /UPLAJVER:(\d+\.\d+\.\d+);/.exec(txt);
+  if (!m) { alert("Bu dosya uplaj-agent.exe değil."); return; }
+  const v = m[1];
+  const targets = conns.filter(c => c.status.version && verNewer(v, c.status.version));
+  const old = targets.filter(c => !verNewer(c.status.version, "0.3.9"));
+  if (old.length) alert(old.map(c => c.m.name).join(", ") + " eski sürümde (0.3), bunlara exe'yi bir kez elle kopyalaman lazım. Sonrakiler otomatik.");
+  const ok = targets.filter(c => !old.includes(c));
+  if (!ok.length) { if (!old.length) alert("Bağlı makinelerin hepsi zaten v" + v + " veya daha yeni."); return; }
+  if (!confirm(`v${v} şu makinelere yüklensin mi?\n${ok.map(c => c.m.name + " (v" + c.status.version + ")").join("\n")}\n\nProgram kendini yeniden başlatır (birkaç saniye).`)) return;
+  ok.forEach(c => updateCall(c, "/update/upload", buf));
+};
+
+// İlk açılış: panel bir ajandan açıldıysa ve liste boşsa, bu makineyi önermek için pencereyi aç
+rebuild();
+if (!machines.length && location.protocol.startsWith("http") && !location.hostname.endsWith("github.io")) openDialog(null);
+</script>
+<script>
+
+// ---------- Pazar: makinelerin pazar turlarından gelen Sell/Buy fiyatları
+(() => {
+  const fmt = n => n == null ? "–" : Math.round(n).toLocaleString("tr-TR");
+  const short = n => n == null ? "–" : n < 0 ? "−" + short(-n) : n >= 1e9 ? (n / 1e9).toFixed(2).replace(/\.?0+$/, "") + " B" : n >= 1e6 ? (n / 1e6).toFixed(2).replace(/\.?0+$/, "") + " M" : n >= 1e3 ? Math.round(n / 1e3) + " K" : String(n);
+  const esc = s => String(s).replace(/[<>&"]/g, ch => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[ch]);
+  const ago = t => { const m = Math.round((Date.now() / 1000 - t) / 60); return m < 1 ? "az önce" : m < 60 ? m + " dk önce" : Math.floor(m / 60) + " sa " + (m % 60) + " dk önce"; };
+  const H = m => ({ "X-Uplaj-Token": m.token, "Content-Type": "application/json" });
+  const api = (m, p, opt = {}) => fetch(apiBase(m) + p, { ...opt, headers: H(m), signal: AbortSignal.timeout(8000) });
+  let cfgs = new Map(), stats = new Map(), recs = [];
+  const low = () => Math.max(0, +String($("mktLow").value).replace(/\D/g, "") || 1000);
+  $("mktItems").value = store.get("uplaj.mkt.items", "mirage dagger\niron impact");
+  $("mktLow").value = store.get("uplaj.mkt.low", 1000);
+  $("mktItems").onchange = () => store.set("uplaj.mkt.items", $("mktItems").value);
+  $("mktLow").onchange = () => { store.set("uplaj.mkt.low", low()); render(); };
+  // "5M", "500K", "1.5B", "5.000.000" -> sayı
+  const parseAmt = v => { const m = String(v).trim().toUpperCase().replace(/\s/g, "").match(/^([\d.,]+)([KMB])?$/); if (!m) return 0; const mul = { K: 1e3, M: 1e6, B: 1e9 }[m[2]] || 1; const n = m[2] ? parseFloat(m[1].replace(",", ".")) : +m[1].replace(/[.,]/g, ""); return Math.round(n * mul) || 0; };
+  // eşik: harfsiz küçük sayı milyon sayılır ("10" → 10M); 10 coinlik eşik anlamsız ve tüm pazarı tarar
+  const parseMin = v => { const n = parseAmt(v); return n > 0 && n < 10000 && !/[KMB]/i.test(v) ? n * 1e6 : n; };
+  const items = () => $("mktItems").value.split("\n").map(x => x.trim().toLowerCase()).filter(Boolean);
+
+  // derece: "Mirage Dagger(+7)" -> "+7", Exceptional ayrı
+  const levelOf = n => { const m = String(n).match(/\+\s*(\d{1,2})/); const exc = /cep|xce|tion|onal|ptio/i.test(n), hepa = /^hep|^.ep.'s/i.test(n); return (hepa ? "Hepa's " : "") + (exc ? "Exc " : "") + (m ? "+" + m[1] : "+0"); };
+  const lvRank = k => (k.startsWith("Hepa") ? 2 : 0) + (k.includes("Exc") ? 1 : 0);
+  const lvSort = (a, b) => (lvRank(a) - lvRank(b)) || ((+(a.match(/\d+/) || [99])[0]) - (+(b.match(/\d+/) || [99])[0]));
+
+  function machRows(){
+    const t = $("mktMach");
+    t.innerHTML = "";
+    const off = [];
+    const lab = "display:inline-flex;align-items:center;gap:5px;white-space:nowrap";
+    for (const c of conns) {
+      const cf = cfgs.get(c.m.id), st = stats.get(c.m.id);
+      if (!cf) { off.push(esc(c.m.name) + (cf === null ? " (ajan eski)" : "")); continue; }
+      const d = document.createElement("div");
+      d.className = "mrow";
+      d.style.cssText = "border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:8px 0;display:flex;flex-direction:column;gap:8px";
+      d.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center">
+          <label style="${lab};font-weight:600"><input type="checkbox" class="on" ${cf.on ? "checked" : ""}> ${esc(c.m.name)}</label>
+          <label style="${lab}">Sunucu <input class="sv" value="${esc(cf.server || "")}" placeholder="ör. Luna 3" style="width:90px"></label>
+          <label style="${lab}">Takip her <input class="ev" value="${cf.every || 10}" style="width:40px" inputmode="numeric"> dk</label>
+          <label style="${lab}" title="Pazar penceresi kapalıysa ajan bu tuşa bir kez basar (ör. 4). Boş: basmaz.">Açma tuşu <input class="key" value="${esc(cf.key || "")}" maxlength="1" placeholder="–" style="width:30px;text-align:center"></label>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center" title="Serbest mod: View All'ı pahalıdan ucuza eşiğe kadar tarar (Keşif sekmesi)">
+          <label style="${lab}"><input type="checkbox" class="fon" ${cf.freeOn ? "checked" : ""}> Serbest</label>
+          <label style="${lab}">eşik <input class="fmin" value="${cf.freeMin ? short(cf.freeMin).replace(" ", "") : "5M"}" title="5M, 500K, 1.5B — harfsiz sayı milyon: 10 = 10M" style="width:56px"></label>
+          <label style="${lab}">her <input class="fev" value="${cf.freeEvery || 30}" style="width:40px" inputmode="numeric"> dk</label>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+          <button class="now">Şimdi tara</button><button class="nowf" title="Serbest modu şimdi çalıştır">Serbest tara</button><button class="stop">Durdur</button>
+          <span class="st" style="color:var(--dim);font-size:12px;flex:1;min-width:160px">${st ? esc((st.running ? "▶ " : "") + (st.status || "")) : ""}</span>
+        </div>`;
+      d.querySelector(".now").onclick = async () => { const r = await api(c.m, "/market/run", { method: "POST", body: JSON.stringify({ items: items() }) }); $("mktSaveMsg").textContent = c.m.name + ": " + (r.ok ? "tur başladı" : (await r.text()).trim()); poll(); };
+      d.querySelector(".nowf").onclick = async () => { const r = await api(c.m, "/market/run", { method: "POST", body: JSON.stringify({ free: true, min: parseMin(d.querySelector(".fmin").value) || 5e6 }) }); $("mktSaveMsg").textContent = c.m.name + ": " + (r.ok ? "serbest tur başladı" : (await r.text()).trim()); poll(); };
+      d.querySelector(".stop").onclick = async () => { await api(c.m, "/market/stop", { method: "POST" }); poll(); };
+      d.dataset.id = c.m.id;
+      t.appendChild(d);
+    }
+    if (off.length) { const o = document.createElement("div"); o.style.cssText = "color:var(--dim);font-size:12px;margin-top:4px"; o.textContent = "Bağlanılamadı: " + off.join(", ").replace(/&amp;/g, "&"); t.appendChild(o); }
+  }
+  $("mktSave").onclick = async () => {
+    store.set("uplaj.mkt.items", $("mktItems").value);
+    const out = [];
+    for (const tr of $("mktMach").querySelectorAll(".mrow[data-id]")) {
+      const c = conns.find(x => String(x.m.id) === tr.dataset.id); if (!c) continue;
+      const body = { on: tr.querySelector(".on").checked, items: items(), every: Math.max(3, +tr.querySelector(".ev").value || 10), server: tr.querySelector(".sv").value.trim(), key: tr.querySelector(".key").value.trim().slice(0, 1),
+        freeOn: tr.querySelector(".fon").checked, freeMin: parseMin(tr.querySelector(".fmin").value) || 5e6, freeEvery: Math.max(10, +tr.querySelector(".fev").value || 30) };
+      try { const r = await api(c.m, "/market/config", { method: "POST", body: JSON.stringify(body) }); if (!r.ok) throw new Error(await r.text()); cfgs.set(c.m.id, await r.json()); out.push(c.m.name + " ✓"); }
+      catch (e) { out.push(c.m.name + " ✗"); }
+    }
+    $("mktSaveMsg").textContent = out.join(" · ");
+  };
+
+  async function poll(){
+    await Promise.all(conns.map(async c => {
+      if (!cfgs.get(c.m.id)) return;
+      try { const r = await api(c.m, "/market/status"); if (r.ok) stats.set(c.m.id, await r.json()); } catch {}
+    }));
+    for (const tr of $("mktMach").querySelectorAll(".mrow[data-id]")) {
+      const st = stats.get(+tr.dataset.id) || stats.get(tr.dataset.id);
+      if (st) tr.querySelector(".st").textContent = (st.running ? "▶ " : "") + (st.status || "");
+    }
+  }
+
+  async function load(){
+    $("mktMsg").textContent = "yükleniyor…";
+    recs = [];
+    await Promise.all(conns.map(async c => {
+      try {
+        const r = await api(c.m, "/market/config");
+        if (r.status === 404) { cfgs.set(c.m.id, null); return; }
+        if (!r.ok) { cfgs.delete(c.m.id); return; }
+        cfgs.set(c.m.id, await r.json());
+        const d = await api(c.m, "/market/data?days=2");
+        if (!d.ok) return;
+        for (const line of (await d.text()).split("\n")) {
+          if (!line) continue;
+          try { const x = JSON.parse(line); x.sv = x.sv || c.m.name; x.m = c.m.name; recs.push(x); } catch {}
+        }
+      } catch { cfgs.delete(c.m.id); }
+    }));
+    machRows(); poll();
+    const svs = [...new Set(recs.map(r => r.sv))].sort();
+    const cur = $("mktSv").value;
+    $("mktSv").innerHTML = svs.map(s => `<option>${esc(s)}</option>`).join("") || "<option value=''>(veri yok)</option>";
+    if (svs.includes(cur)) $("mktSv").value = cur;
+    render();
+  }
+
+  // tur: aynı (sunucu, ürün, taraf, t) kayıtları; derece başına fiyat listesi
+  function tours(sv, q, side){
+    const by = new Map();
+    for (const r of recs) if (r.sv === sv && r.q === q && r.s === side) { if (!by.has(r.t)) by.set(r.t, []); by.get(r.t).push(r); }
+    const L = low();
+    return [...by.entries()].sort((a, b) => a[0] - b[0]).map(([t, rows]) => {
+      const lv = new Map();
+      for (const r of rows) {
+        const k = levelOf(r.n);
+        if (k.endsWith("+0") && /[(+]|\?$/.test(r.n)) continue; // derecesi okunamadı: yanlış dereceye karışmasın
+        if (!lv.has(k)) lv.set(k, { prices: [], deal: 0 });
+        const o = lv.get(k);
+        if (r.p < L) o.deal++; else o.prices.push(r.p);
+      }
+      for (const o of lv.values()) { o.prices.sort((x, y) => side === "sell" ? x - y : y - x); o.uniq = [...new Set(o.prices)]; o.best = o.prices.length ? o.prices[0] : null; o.n = o.prices.length; }
+
+      return { t, lv };
+    });
+  }
+  const near = (ts, t) => { let b = null; for (const x of ts) if (Math.abs(x.t - t) <= 1800 && (!b || Math.abs(x.t - t) < Math.abs(b.t - t))) b = x; return b; };
+  const chg = (now, old) => {
+    if (now == null || old == null || !old) return "";
+    const d = now - old; if (!d) return `<span style="color:var(--dim)">0</span>`;
+    const pc = d / old * 100;
+    return `<span style="color:${d > 0 ? "var(--ok)" : "var(--bad)"}" title="${fmt(old)} → ${fmt(now)}">${d > 0 ? "▲" : "▼"}${Math.abs(pc) >= 10 ? Math.round(Math.abs(pc)) : Math.abs(pc).toFixed(1)}%</span>`;
+  };
+  const spark = (pts, W = 90, Hh = 22) => {
+    if (pts.length < 2) return "";
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const sx = x => x1 === x0 ? W / 2 : (x - x0) / (x1 - x0) * (W - 2) + 1, sy = y => y1 === y0 ? Hh / 2 : Hh - 2 - (y - y0) / (y1 - y0) * (Hh - 4);
+    return `<svg width="${W}" height="${Hh}" style="vertical-align:middle"><polyline fill="none" stroke="var(--acc)" stroke-width="1.5" points="${pts.map(p => sx(p[0]).toFixed(1) + "," + sy(p[1]).toFixed(1)).join(" ")}"/></svg>`;
+  };
+  // büyük grafik: Sell 1./2./3. ve Buy 1. zamanla
+  function chart(series){
+    const all = series.flatMap(s => s.pts);
+    if (all.length < 2) return `<div style="color:var(--dim);padding:10px">Grafik için en az 2 tur gerekli.</div>`;
+    const W = 760, Hh = 200, pl = 70, pr = 10, pt = 10, pb = 24;
+    const xs = all.map(p => p[0]), ys = all.map(p => p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs); let y0 = Math.min(...ys), y1 = Math.max(...ys); if (y0 === y1) { y0 *= .95; y1 *= 1.05; }
+    const sx = x => pl + (x1 === x0 ? .5 : (x - x0) / (x1 - x0)) * (W - pl - pr), sy = y => pt + (1 - (y - y0) / (y1 - y0)) * (Hh - pt - pb);
+    let g = "";
+    for (let i = 0; i <= 4; i++) { const y = y0 + (y1 - y0) * i / 4; g += `<line x1="${pl}" x2="${W - pr}" y1="${sy(y)}" y2="${sy(y)}" stroke="var(--line)"/><text x="${pl - 6}" y="${sy(y) + 4}" text-anchor="end" font-size="11" fill="var(--dim)">${short(y)}</text>`; }
+    const tl = t => new Date(t * 1000).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+    for (let i = 0; i <= 4; i++) { const t = x0 + (x1 - x0) * i / 4; g += `<text x="${sx(t)}" y="${Hh - 6}" text-anchor="middle" font-size="11" fill="var(--dim)">${tl(t)}</text>`; }
+    for (const s of series) if (s.pts.length) {
+      g += `<polyline fill="none" stroke="${s.c}" stroke-width="${s.w || 2}" ${s.dash ? `stroke-dasharray="${s.dash}"` : ""} points="${s.pts.map(p => sx(p[0]).toFixed(1) + "," + sy(p[1]).toFixed(1)).join(" ")}"/>`;
+      for (const p of s.pts) g += `<circle cx="${sx(p[0]).toFixed(1)}" cy="${sy(p[1]).toFixed(1)}" r="${s.w ? 1.5 : 2.5}" fill="${s.c}"><title>${s.name}: ${fmt(p[1])} · ${tl(p[0])}</title></circle>`;
+    }
+    const leg = series.map(s => `<span style="margin-right:12px"><span style="display:inline-block;width:14px;height:3px;background:${s.c};vertical-align:middle;margin-right:4px"></span>${s.name}</span>`).join("");
+    return `<svg viewBox="0 0 ${W} ${Hh}" style="width:100%;max-width:${W}px;height:auto">${g}</svg><div style="font-size:12px;color:var(--dim)">${leg}</div>`;
+  }
+  // fiyat merdiveni: fiyat -> ilan sayısı, önceki tura göre fark
+  function ladder(cur, prev, side){
+    if (!cur || !cur.n) return `<div style="color:var(--dim)">İlan yok${cur && cur.deal ? ` (🤝 ${cur.deal} pazarlık)` : ""}</div>`;
+    const cnt = a => { const m = new Map(); for (const p of a) m.set(p, (m.get(p) || 0) + 1); return m; };
+    const c = cnt(cur.prices), p = prev ? cnt(prev.prices) : null;
+    const keys = [...new Set([...c.keys(), ...(p ? [...p.keys()] : [])])].sort((x, y) => side === "sell" ? x - y : y - x);
+    const lim = side === "sell" ? (cur.prices[Math.min(cur.prices.length - 1, 24)]) : (cur.prices[Math.min(cur.prices.length - 1, 24)]);
+    let h = `<table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="color:var(--dim);text-align:right"><th style="text-align:left">#</th><th>Fiyat</th><th>İlan</th><th title="Önceki tura göre">Değişim</th></tr>`, i = 0, cum = 0;
+    for (const k of keys) {
+      if (side === "sell" ? k > lim : k < lim) break;
+      const n = c.get(k) || 0, o = p ? (p.get(k) || 0) : null, d = o == null ? null : n - o;
+      cum += n; i++;
+      const gone = n === 0;
+      h += `<tr style="border-top:1px solid var(--line);text-align:right${gone ? ";opacity:.5;text-decoration:line-through" : ""}"><td style="text-align:left;color:var(--dim)">${gone ? "" : cum - n + 1}</td><td><b>${fmt(k)}</b></td><td>${n || ""}</td><td>${d == null || d === 0 ? "" : `<span style="color:${d > 0 ? "var(--warn)" : "var(--ok)"}">${d > 0 ? "+" + d + " yeni" : d + (n ? "" : " gitti")}</span>`}</td></tr>`;
+      if (i >= 30) break;
+    }
+    return h + `</table>${cur.deal ? `<div style="color:var(--dim);margin-top:4px">🤝 ${cur.deal} pazarlık ilanı</div>` : ""}`;
+  }
+
+  let sel = null; // { q, lv }
+  function render(){
+    const sv = $("mktSv").value, box = $("mktTables");
+    if (!recs.length) { box.innerHTML = `<div style="color:var(--dim);padding:20px">Henüz pazar verisi yok. ⚙ bölümünden ürünleri yaz, makineyi seç, "Şimdi tara"ya bas.</div>`; $("mktMsg").textContent = ""; return; }
+    if (tab === "free") return discover(sv);
+    const qs = [...new Set(recs.filter(r => r.sv === sv && r.q !== "*").map(r => r.q))];
+    const order = items(); qs.sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999));
+    $("mktMsg").textContent = `${recs.filter(r => r.sv === sv && r.q !== "*").length} kayıt (son 2 gün)`;
+    if (sel && qs.includes(sel.q)) return detail(sv, sel.q);
+    sel = null;
+    const onlyOpp = $("mktOnlyOpp").checked, now = Date.now() / 1000;
+    let html = `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:10px">`, opps = 0;
+    for (const q of qs) {
+      const S = tours(sv, q, "sell"), B = tours(sv, q, "buy");
+      const ls = S[S.length - 1], lb = B[B.length - 1];
+      const keys = new Set(); for (const x of [ls, lb]) if (x) for (const k of x.lv.keys()) keys.add(k);
+      let rows = "", qOpp = 0;
+      for (const k of [...keys].sort(lvSort)) {
+        const s = ls && ls.lv.get(k), b = lb && lb.lv.get(k);
+        const sp = s ? s.best : null, bp = b ? b.best : null;
+        const gap = sp != null && bp != null ? bp - sp : null, opp = gap != null && gap > 0;
+        if (onlyOpp && !opp) continue;
+        if (opp) { opps++; qOpp++; }
+        const o = ls && near(S, ls.t - 3600), day = S.filter(x => now - x.t <= 86400 && x.lv.get(k) && x.lv.get(k).best != null).map(x => [x.t, x.lv.get(k).best]);
+        rows += `<tr class="lvrow" data-k="${esc(k)}" style="cursor:pointer;border-top:1px solid var(--line);text-align:right${opp ? ";background:rgba(60,200,90,.13)" : ""}"><td style="text-align:left;white-space:nowrap">${esc(k)}${opp ? ' <span class="pill ok">FIRSAT</span>' : ""}</td><td><b>${short(sp)}</b></td><td>${o && o.lv.get(k) ? chg(sp, o.lv.get(k).best) : ""}</td><td>${short(bp)}${b && b.deal ? ` <span title="pazarlık ilanı">🤝${b.deal}</span>` : ""}</td><td>${spark(day, 70, 18)}</td></tr>`;
+      }
+      if (!rows) continue;
+      html += `<div class="mktCard" data-q="${esc(q)}" style="background:var(--panel2);border:1px solid ${qOpp ? "var(--ok)" : "var(--line)"};border-radius:10px;padding:10px;cursor:pointer">
+        <div style="display:flex;align-items:baseline;gap:8px"><b style="font-size:15px;text-transform:capitalize;flex:1">${esc(q)}</b><span style="color:var(--dim);font-size:12px">${ls ? ago(ls.t) : "–"} · ${S.length} tur</span></div>
+        <table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:6px"><tr style="color:var(--dim);text-align:right;font-size:11px"><th style="text-align:left">Derece</th><th>Sell en ucuz</th><th>1 sa</th><th>Buy en yüksek</th><th>24 sa</th></tr>${rows}</table></div>`;
+    }
+    html += `</div>`;
+    box.innerHTML = qs.length ? html : `<div style="color:var(--dim);padding:20px">Bu sunucuda veri yok.</div>`;
+    if (opps) $("mktMsg").textContent += ` · ${opps} fırsat`;
+    box.querySelectorAll(".mktCard").forEach(el => el.onclick = e => { const r = e.target.closest(".lvrow"); sel = { q: el.dataset.q, lv: r ? r.dataset.k : null }; render(); });
+  }
+
+
+  // ---- Keşif (serbest mod): q="*" kayıtları
+  let tab = "track", fsort = "gap", ffilter = "";
+  const setTab = t => { tab = t; sel = null; $("mktTabT").classList.toggle("primary", t === "track"); $("mktTabF").classList.toggle("primary", t === "free"); $("mktOnlyOpp").parentElement.style.display = t === "track" ? "" : "none"; render(); };
+  $("mktTabT").onclick = () => setTab("track");
+  $("mktTabF").onclick = () => setTab("free");
+  // '?'lı adı aynı uzunluktaki temiz bir adla birleştir (en sık olanla)
+  function canon(names){
+    const cnt = new Map(); for (const n of names) cnt.set(n, (cnt.get(n) || 0) + 1);
+    const clean = [...cnt.keys()].filter(n => !n.includes("?")).sort((a, b) => cnt.get(b) - cnt.get(a));
+    const map = new Map();
+    for (const n of cnt.keys()) {
+      if (!n.includes("?")) { map.set(n, n); continue; }
+      const c = clean.find(x => x.length === n.length && [...n].every((ch, i) => ch === "?" || ch === x[i]));
+      map.set(n, c || n);
+    }
+    return map;
+  }
+  const baseQuery = n => n.replace(/\s*\(.*$/, "").replace(/^Hepa's\s+/i, "").replace(/[^A-Za-z0-9 ]/g, "").trim().toLowerCase();
+  function discover(sv){
+    const box = $("mktTables"), R = recs.filter(r => r.sv === sv && r.q === "*");
+    if (!R.length) { box.innerHTML = `<div style="color:var(--dim);padding:20px">Henüz serbest tur yok. ⚙ bölümünde makinenin satırında "Serbest" kutusunu işaretleyip eşik gir (ör. 5M), ya da "Serbest tara"ya bas.</div>`; $("mktMsg").textContent = ""; return; }
+    const cm = canon(R.map(r => r.n)), L = low();
+    const lastT = side => { const ts = [...new Set(R.filter(r => r.s === side).map(r => r.t))].sort((a, b) => a - b); return [ts[ts.length - 1], ts[ts.length - 2]]; };
+    const [sT, sPrev] = lastT("sell"), [bT, bPrev] = lastT("buy");
+    const agg = (side, t) => { const m = new Map(); for (const r of R) if (r.s === side && r.t === t && r.p >= L) { const k = cm.get(r.n); const o = m.get(k) || { best: null, n: 0 }; o.n++; if (o.best == null || (side === "sell" ? r.p < o.best : r.p > o.best)) o.best = r.p; m.set(k, o); } return m; };
+    const S = agg("sell", sT), Sp = sPrev ? agg("sell", sPrev) : null, B = agg("buy", bT);
+    const minOf = side => { const ps = R.filter(r => r.s === side && r.t === (side === "sell" ? sT : bT) && r.p >= L).map(r => r.p); return ps.length ? Math.min(...ps) : null; };
+    const bad = k => { const q = (k.match(/\?/g) || []).length; return q > 0 && q * 4 >= k.length || k.length < 3; }; // çoğu okunamamış ad
+    let rows = [...new Set([...S.keys(), ...B.keys()])].filter(k => !bad(k)).map(k => {
+      const s = S.get(k), b = B.get(k), p = Sp && Sp.get(k);
+      return { k, sp: s ? s.best : null, sn: s ? s.n : 0, bp: b ? b.best : null, bn: b ? b.n : 0, prev: p ? p.best : null, gap: s && b && !k.includes("?") ? b.best - s.best : null };
+    });
+    if (ffilter) rows = rows.filter(r => r.k.toLowerCase().includes(ffilter));
+    const sorters = { gap: (a, b) => (b.gap ?? -Infinity) - (a.gap ?? -Infinity) || (b.sp ?? 0) - (a.sp ?? 0), sell: (a, b) => (b.sp ?? 0) - (a.sp ?? 0), buy: (a, b) => (b.bp ?? 0) - (a.bp ?? 0), sn: (a, b) => b.sn - a.sn, bn: (a, b) => b.bn - a.bn, name: (a, b) => a.k.localeCompare(b.k) };
+    rows.sort(sorters[fsort]);
+    const tracked = new Set(items());
+    const th = (k, t) => `<th data-s="${k}" style="cursor:pointer${fsort === k ? ";color:var(--acc)" : ""}">${t}${fsort === k ? " ▾" : ""}</th>`;
+    let h = `<div style="display:flex;gap:10px;align-items:center;margin-bottom:6px;flex-wrap:wrap"><input id="mktFind" placeholder="ara…" value="${esc(ffilter)}" style="width:200px"><span style="color:var(--dim);font-size:12px">Sell turu ${sT ? ago(sT) : "–"} (eşik ${short(minOf("sell"))}) · Buy turu ${bT ? ago(bT) : "–"} · ${rows.length} eşya · başlığa tıkla: sırala</span></div>
+      <table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="color:var(--dim);text-align:right">${th("name", "Eşya").replace("<th", '<th style="text-align:left"')}${th("sell", "Sell en ucuz")}${th("sn", "ilan")}<th>önceki tura göre</th>${th("buy", "Buy en yüksek")}${th("bn", "ilan")}${th("gap", "Fark")}<th></th></tr>`;
+    for (const r of rows.slice(0, 400)) {
+      const opp = r.gap != null && r.gap > 0, q = r.k.includes("?") ? "" : baseQuery(r.k), on = tracked.has(q);
+      h += `<tr style="border-top:1px solid var(--line);text-align:right${opp ? ";background:rgba(60,200,90,.13)" : ""}"><td style="text-align:left${r.k.includes("?") ? ";color:var(--dim)" : ""}">${esc(r.k)}${opp ? ' <span class="pill ok">FIRSAT</span>' : ""}</td><td><b>${fmt(r.sp)}</b></td><td style="color:var(--dim)">${r.sn || ""}</td><td>${chg(r.sp, r.prev)}</td><td><b>${fmt(r.bp)}</b></td><td style="color:var(--dim)">${r.bn || ""}</td><td style="color:${opp ? "var(--ok)" : "var(--dim)"}">${r.gap == null ? "" : (r.gap > 0 ? "+" : "") + short(r.gap)}</td><td>${q ? `<button class="trk" data-q="${esc(q)}" ${on ? "disabled" : ""} title="${on ? "takipte" : "'" + esc(q) + "' takip listesine eklenir"}" style="padding:1px 6px">${on ? "✓" : "⭐"}</button>` : ""}</td></tr>`;
+    }
+    box.innerHTML = h + `</table>${rows.length > 400 ? `<div style="color:var(--dim)">ilk 400 gösteriliyor</div>` : ""}`;
+    $("mktMsg").textContent = `${R.length} serbest kayıt (son 2 gün)`;
+    box.querySelectorAll("th[data-s]").forEach(el => el.onclick = () => { fsort = el.dataset.s; render(); });
+    const f = $("mktFind"); f.oninput = () => { ffilter = f.value.trim().toLowerCase(); render(); const g = $("mktFind"); g.focus(); g.setSelectionRange(g.value.length, g.value.length); };
+    box.querySelectorAll(".trk").forEach(el => el.onclick = () => { const v = $("mktItems").value.trim(); $("mktItems").value = (v ? v + "\n" : "") + el.dataset.q; store.set("uplaj.mkt.items", $("mktItems").value); $("mktSet").open = true; $("mktSaveMsg").textContent = `'${el.dataset.q}' eklendi — makinelere göndermek için "Kaydet ve makinelere gönder"e bas`; render(); });
+  }
+  function detail(sv, q){
+    const box = $("mktTables"), now = Date.now() / 1000;
+    const S = tours(sv, q, "sell"), B = tours(sv, q, "buy");
+    const ls = S[S.length - 1], lb = B[B.length - 1];
+    const keys = new Set(); for (const x of [...S, ...B]) for (const k of x.lv.keys()) keys.add(k);
+    const ks = [...keys].sort(lvSort);
+    if (!sel.lv || !keys.has(sel.lv)) sel.lv = ks.find(k => ls && ls.lv.get(k) && ls.lv.get(k).n) || ks[0];
+    const k = sel.lv;
+    const chips = ks.map(x => { const s = ls && ls.lv.get(x), b = lb && lb.lv.get(x); const opp = s && b && s.best != null && b.best != null && b.best > s.best;
+      return `<button class="lvchip${x === k ? " primary" : ""}" data-k="${esc(x)}" style="margin:2px;${opp ? "border-color:var(--ok)" : ""}">${esc(x)} <span style="opacity:.75;font-size:11px">${s && s.best != null ? short(s.best) : "–"}</span></button>`; }).join("");
+    const pick = (T, f) => T.filter(x => now - x.t <= 86400 && x.lv.get(k)).map(x => [x.t, f(x.lv.get(k))]).filter(p => p[1] != null);
+    const series = [
+      { name: "Sell en ucuz", c: "var(--bad)", pts: pick(S, o => o.prices[0] ?? null) },
+      { name: "Sell 2. fiyat", c: "rgba(242,85,90,.55)", w: 1, dash: "4 3", pts: pick(S, o => o.uniq[1] ?? null) },
+      { name: "Sell 3. fiyat", c: "rgba(242,85,90,.35)", w: 1, dash: "2 3", pts: pick(S, o => o.uniq[2] ?? null) },
+      { name: "Buy en yüksek", c: "var(--ok)", pts: pick(B, o => o.prices[0] ?? null) },
+    ];
+    const s = ls && ls.lv.get(k), b = lb && lb.lv.get(k);
+    const prevS = S.length > 1 ? S[S.length - 2].lv.get(k) || { prices: [], n: 0 } : null, prevB = B.length > 1 ? B[B.length - 2].lv.get(k) || { prices: [], n: 0 } : null;
+    const gap = s && b && s.best != null && b.best != null ? b.best - s.best : null;
+    const tl = t => new Date(t * 1000).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+    let hist = "";
+    for (const x of S.slice(-24).reverse()) {
+      const o = x.lv.get(k), y = near(B, x.t), bo = y && y.lv.get(k);
+      hist += `<tr style="border-top:1px solid var(--line);text-align:right"><td style="text-align:left;color:var(--dim)">${tl(x.t)}</td><td><b>${o && o.prices[0] != null ? fmt(o.prices[0]) : "–"}</b>${o && o.prices.length > 1 && o.prices[1] === o.prices[0] ? ` <span style="color:var(--dim);font-size:11px">×${o.prices.filter(p => p === o.prices[0]).length}</span>` : ""}</td><td>${o && o.uniq[1] != null ? fmt(o.uniq[1]) : ""}</td><td>${o && o.uniq[2] != null ? fmt(o.uniq[2]) : ""}</td><td>${o ? o.n : 0}</td><td><b>${bo && bo.best != null ? fmt(bo.best) : "–"}</b></td><td>${bo ? bo.n : ""}</td></tr>`;
+    }
+    box.innerHTML = `<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px"><button id="mktBack">← Tüm ürünler</button><b style="font-size:17px;text-transform:capitalize">${esc(q)}</b><span style="color:var(--dim)">${esc(sv)} · son tur ${ls ? ago(ls.t) : "–"} · ${S.length} tur</span></div>
+      <div style="margin-bottom:8px">${chips}</div>
+      <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:baseline;margin:4px 0 8px;font-size:14px">
+        <span>Sell en ucuz <b style="font-size:18px">${s && s.best != null ? fmt(s.best) : "–"}</b> <span style="color:var(--dim)">${s ? s.n + " ilan" : ""}</span></span>
+        <span>Buy en yüksek <b style="font-size:18px">${b && b.best != null ? fmt(b.best) : "–"}</b> <span style="color:var(--dim)">${b ? b.n + " ilan" : ""}${b && b.deal ? " · 🤝 " + b.deal : ""}</span></span>
+        <span>Fark <b style="color:${gap > 0 ? "var(--ok)" : "var(--dim)"}">${gap == null ? "–" : (gap > 0 ? "+" : "") + short(gap)}</b>${gap > 0 ? ' <span class="pill ok">FIRSAT</span>' : ""}</span>
+      </div>
+      ${chart(series)}
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-top:12px">
+        <div><h4 style="margin:0 0 4px">Sell sırası <span style="font-weight:400;color:var(--dim);font-size:12px">(ucuzdan · son tur ${ls ? tl(ls.t) : "–"}, önceki tura göre)</span></h4>${ladder(s, prevS, "sell")}</div>
+        <div><h4 style="margin:0 0 4px">Buy sırası <span style="font-weight:400;color:var(--dim);font-size:12px">(pahalıdan · son tur ${lb ? tl(lb.t) : "–"})</span></h4>${ladder(b, prevB, "buy")}</div>
+      </div>
+      <h4 style="margin:14px 0 4px">Tur geçmişi <span style="font-weight:400;color:var(--dim);font-size:12px">(Sell'deki ilk 3 farklı fiyat: ucuzlar satılınca fiyatın nereye döndüğü görünür)</span></h4>
+      <table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="color:var(--dim);text-align:right"><th style="text-align:left">Saat</th><th>Sell en ucuz</th><th>2. fiyat</th><th>3. fiyat</th><th>Sell ilan</th><th>Buy 1.</th><th>Buy ilan</th></tr>${hist}</table>`;
+    $("mktBack").onclick = () => { sel = null; render(); };
+    box.querySelectorAll(".lvchip").forEach(el => el.onclick = () => { sel.lv = el.dataset.k; render(); });
+  }
+  $("mktBtn").onclick = () => { stopCapture(); $("mktDlg").showModal(); load(); };
+  $("mktClose").onclick = () => $("mktDlg").close();
+  $("mktReload").onclick = load;
+  $("mktSv").onchange = render;
+  $("mktOnlyOpp").onchange = render;
+  setInterval(() => { if ($("mktDlg").open) poll(); }, 5000);
+  setInterval(() => { const a = document.activeElement; if ($("mktDlg").open && !(a && $("mktSet").contains(a))) load(); }, 60000);
+})();
+// ---------- PT'ye al + slota çek + Genie
+(() => {
+  const H = m => ({ "X-Uplaj-Token": m.token, "Content-Type": "application/json" });
+  const api = (m, p, opt = {}) => fetch(apiBase(m) + p, { ...opt, headers: H(m) });
+  const post = (m, p) => api(m, p, { method: "POST" }).then(r => r.ok ? r.json() : null).catch(() => null);
+  const st = m => api(m, "/party/status").then(r => r.ok ? r.json() : null).catch(() => null);
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  let stopped = false, busy = false;
+  const log = t => { const el = $("ptLog"); el.textContent += new Date().toLocaleTimeString("tr-TR") + " " + t + "\n"; el.scrollTop = el.scrollHeight; };
+  const lastLine = s => (s && s.lines && s.lines.length) ? s.lines[s.lines.length - 1] : "";
+  async function waitJob(m, what, ms) {
+    const end = Date.now() + ms;
+    await sleep(600);
+    while (Date.now() < end && !stopped) {
+      const s = await st(m);
+      if (s && !s.running) return s;
+      await sleep(700);
+    }
+    return null;
+  }
+  async function run() {
+    const sid = $("ptSum").value;
+    const sum = conns.find(c => String(c.m.id) === sid);
+    if (!sum) return;
+    busy = true; stopped = false; $("ptGo").disabled = true;
+    try {
+      // 1) diğer makineler daveti kabule hazır
+      const others = conns.filter(c => c !== sum);
+      const armed = [];
+      await Promise.all(others.map(async c => { await post(c.m, "/party/reset"); const s = await post(c.m, "/party/arm"); if (s && "armed" in s) armed.push(c); }));
+      log(`kabule hazır: ${armed.map(c => c.m.name).join(", ") || "yok"}`);
+      if (!armed.length) { log("hiçbir makinede yeni ajan yok"); return; }
+      // 2) davet
+      const before = await st(sum.m);
+      await post(sum.m, "/party/invite");
+      log(`${sum.m.name}: arkadaş listesinden davet ediliyor…`);
+      const si = await waitJob(sum.m, "davet", 30000);
+      if (!si || si.invited <= (before ? before.invited : 0)) { log(`davet olmadı: ${lastLine(si)}`); return; }
+      log(lastLine(si));
+      // 3) kim kabul etti
+      let who = null;
+      for (let end = Date.now() + 20000; !who && Date.now() < end && !stopped; ) {
+        const ss = await Promise.all(armed.map(c => st(c.m)));
+        ss.forEach((s, i) => { if (!who && s && s.accepted) who = armed[i]; });
+        if (!who) await sleep(700);
+      }
+      if (!who) { log("kimse daveti kabul etmedi (davet edilen yeni ajanlı makinelerden biri mi?)"); return; }
+      log(`${who.m.name} PT'ye girdi`);
+      await sleep(1500);
+      // 4) çek
+      await post(sum.m, "/party/summon");
+      log(`${sum.m.name}: son satır seçilip 0'a basılıyor…`);
+      let moved = false;
+      for (let end = Date.now() + 25000; !moved && Date.now() < end && !stopped; ) {
+        const s = await st(who.m); moved = !!(s && s.moved);
+        if (!moved) await sleep(700);
+      }
+      await post(sum.m, "/party/stop");
+      if (!moved) { log(`${who.m.name} yer değiştirmedi (3'te ışınlama skili var mı?)`); return; }
+      log(`${who.m.name} slota geldi`);
+      await sleep(1500);
+      // 5) Genie
+      await post(who.m, "/party/genie");
+      const sg = await waitJob(who.m, "genie", 90000);
+      log(sg && sg.genie === "on" ? `${who.m.name}: Genie çalışıyor ✔` : `${who.m.name}: ${lastLine(sg) || "Genie durumu okunamadı"}`);
+    } finally {
+      busy = false; $("ptGo").disabled = false;
+      for (const c of conns) post(c.m, "/party/stop");
+    }
+  }
+  $("ptBtn").onclick = () => {
+    stopCapture();
+    const cur = $("ptSum").value;
+    $("ptSum").innerHTML = conns.map(c => `<option value="${c.m.id}">${String(c.m.name).replace(/[<>&"]/g, "")}</option>`).join("");
+    if (cur) $("ptSum").value = cur;
+    autoStatus();
+    $("ptDlg").showModal();
+  };
+  const esc = t => String(t).replace(/[<>&"]/g, "");
+  async function autoStatus() {
+    const rows = await Promise.all(conns.map(async c => {
+      const s = await st(c.m);
+      if (!s) return `<div>${esc(c.m.name)}: <span style="color:var(--dim)">yanıt yok</span></div>`;
+      if (!("auto" in s)) return `<div>${esc(c.m.name)}: <span style="color:var(--dim)">eski ajan</span></div>`;
+      const on = s.auto === "auto";
+      const last = (s.lines || []).filter(l => l.includes("oto:")).slice(-1)[0] || "";
+      return `<div>${esc(c.m.name)}: <b style="color:${on ? "#4c4" : "#999"}">${on ? "açık" : "kapalı"}</b> <span style="color:var(--dim)">${esc(last)}</span></div>`;
+    }));
+    $("ptAutoSt").innerHTML = rows.join("");
+  }
+  async function setAuto(role) {
+    if (role === "auto") {
+      // başkan çektiği kişinin gelip gelmediğini onun ajanına sorar
+      const peers = JSON.stringify(conns.map(c => ({ url: apiBase(c.m), token: c.m.token })));
+      await Promise.all(conns.map(c => api(c.m, "/party/peers", { method: "POST", body: peers }).catch(() => null)));
+    }
+    await Promise.all(conns.map(c => api(c.m, "/party/auto?role=" + role, { method: "POST" }).catch(() => null)));
+    autoStatus();
+  }
+  $("ptAutoOn").onclick = () => setAuto("auto");
+  $("ptAutoOff").onclick = () => setAuto("off");
+  setInterval(() => { if ($("ptDlg").open) autoStatus(); }, 5000);
+  $("ptClose").onclick = () => $("ptDlg").close();
+  $("ptGo").onclick = () => { if (!busy) { $("ptLog").textContent = ""; run(); } };
+  $("ptStop").onclick = () => { stopped = true; for (const c of conns) post(c.m, "/party/stop"); log("durduruldu"); };
+})();
+// ---------- VIP'e at
+(() => {
+  const H = m => ({ "X-Uplaj-Token": m.token, "Content-Type": "application/json" });
+  const api = (m, p, opt = {}) => fetch(apiBase(m) + p, { ...opt, headers: H(m) });
+  const esc = t => String(t).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+  function rows(){
+    $("vipRows").innerHTML = conns.map(c => `<tr data-id="${c.m.id}" style="border-top:1px solid #fff2">
+      <td style="padding:6px 4px"><b>${esc(c.m.name)}</b></td>
+      <td><input type="checkbox" class="vManual" title="Elle oyna: program bu makinede hiçbir şeye dokunmaz"></td>
+      <td><input type="checkbox" class="vAuto"></td>
+      <td><input class="vMin" inputmode="numeric" style="width:36px"></td>
+      <td><button class="vRun">Şimdi at</button></td>
+      <td><input type="checkbox" class="vMana" title="Mana potu azalınca VIP'ten al"></td>
+      <td><input class="vMMin" inputmode="numeric" style="width:40px"></td>
+      <td><input class="vMTake" inputmode="numeric" style="width:40px"></td>
+      <td><button class="vMRun">Mana al</button> <button class="vSell" title="VIP'teki silah/zırhları (+3'lü düşenler) en yakın satıcıya (Ruber) satar; adetli eşyalar ve saklananlar satılmaz">Sat</button></td>
+      <td style="white-space:nowrap"><input type="checkbox" class="vPut" title="Çantada bu sayıdan fazla mana varsa fazlasını VIP'e at"> <input class="vKeep" inputmode="numeric" style="width:44px"></td>
+      <td class="vCnt" style="color:var(--dim)">–</td>
+      <td class="vLast" style="color:var(--dim);font-size:12px"></td></tr>`).join("");
+    for (const tr of $("vipRows").children) {
+      const c = conns.find(x => String(x.m.id) === tr.dataset.id); if (!c) continue;
+      const cfg = body => api(c.m, "/stash/config", { method: "POST", body: JSON.stringify(body) }).then(() => poll(tr, c));
+      tr.querySelector(".vAuto").onchange = e => cfg({ auto: e.target.checked });
+      tr.querySelector(".vManual").onchange = e => api(c.m, "/manual?on=" + (e.target.checked ? 1 : 0), { method: "POST" }).then(() => poll(tr, c));
+      tr.querySelector(".vMin").onchange = e => cfg({ min: +e.target.value || 3 });
+      tr.querySelector(".vMana").onchange = e => cfg({ mana: e.target.checked });
+      tr.querySelector(".vPut").onchange = e => cfg({ manaPut: e.target.checked });
+      tr.querySelector(".vKeep").onchange = e => cfg({ manaKeep: +e.target.value || 1000 });
+      tr.querySelector(".vMMin").onchange = e => cfg({ manaMin: +e.target.value || 50 });
+      tr.querySelector(".vMTake").onchange = e => cfg({ manaTake: +e.target.value || 150 });
+      tr.querySelector(".vMRun").onclick = () => api(c.m, "/stash/mana", { method: "POST" }).then(() => setTimeout(() => poll(tr, c), 2500));
+      tr.querySelector(".vRun").onclick = () => api(c.m, "/stash/run", { method: "POST" }).then(() => setTimeout(() => poll(tr, c), 1500));
+      tr.querySelector(".vSell").onclick = () => {
+        if (!confirm(c.m.name + ": VIP'teki silah/zırhlar satıcıya satılsın mı? (Satıcının yanında dur; yanlış satılan 3 gün Kaishan'dan geri alınabilir)")) return;
+        api(c.m, "/stash/sell", { method: "POST" }).then(() => setTimeout(() => poll(tr, c), 2500));
+      };
+      poll(tr, c);
+    }
+  }
+  async function poll(tr, c){
+    try {
+      const r = await api(c.m, "/stash/status");
+      if (r.status === 404) { tr.querySelector(".vLast").textContent = "ajan eski (güncelle)"; tr.querySelector(".vAuto").disabled = true; return; }
+      const s = await r.json();
+      const a = tr.querySelector(".vAuto"), mn = tr.querySelector(".vMin");
+      const man = tr.querySelector(".vManual");
+      man.disabled = s.manual === undefined;
+      if (document.activeElement !== man) man.checked = !!s.manual;
+      tr.style.background = s.manual ? "#ff5a5a22" : "";
+      if (document.activeElement !== a) a.checked = !!s.auto;
+      if (document.activeElement !== mn) mn.value = s.min;
+      const ma = tr.querySelector(".vMana"), mm = tr.querySelector(".vMMin"), mt = tr.querySelector(".vMTake");
+      ma.disabled = mm.disabled = mt.disabled = s.manaMin === undefined;
+      if (document.activeElement !== ma) ma.checked = !!s.mana;
+      if (document.activeElement !== mm) mm.value = s.manaMin ?? "";
+      if (document.activeElement !== mt) mt.value = s.manaTake ?? "";
+      const pu = tr.querySelector(".vPut"), kp = tr.querySelector(".vKeep");
+      pu.disabled = kp.disabled = s.manaKeep === undefined;
+      if (document.activeElement !== pu) pu.checked = !!s.manaPut;
+      if (document.activeElement !== kp) kp.value = s.manaKeep ?? "";
+      tr.querySelector(".vCnt").textContent = `${s.moved} eşya / ${s.runs} kez` + (s.vfree >= 0 ? ` · kasa ${s.vfree} boş` : "") + (s.running ? " ▶" : "");
+      const last = tr.querySelector(".vLast");
+      last.textContent = (s.full ? "⚠ VIP DOLU — kasayı boşalt, sonra Şimdi at · " : "") + ((s.lines || []).slice(-1)[0] || "");
+      last.style.color = s.full ? "#ff5a5a" : "";
+      last.style.fontWeight = s.full ? "700" : "";
+    } catch (e) { tr.querySelector(".vLast").textContent = "bağlanılamadı"; }
+  }
+  $("vipBtn").onclick = () => { stopCapture(); $("vipDlg").showModal(); rows(); };
+  $("vipClose").onclick = () => $("vipDlg").close();
+  setInterval(() => {
+    if (!$("vipDlg").open) return;
+    for (const tr of $("vipRows").children) { const c = conns.find(x => String(x.m.id) === tr.dataset.id); if (c) poll(tr, c); }
+  }, 3000);
+})();
+// ---------- Sat (elle, yanındaki satıcıya)
+(() => {
+  const H = m => ({ "X-Uplaj-Token": m.token, "Content-Type": "application/json" });
+  const api = (m, p, opt = {}) => fetch(apiBase(m) + p, { ...opt, headers: H(m) });
+  const esc = t => String(t).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+  const sell = (tr, c) => api(c.m, "/stash/sell?step=here", { method: "POST" }).then(() => setTimeout(() => poll(tr, c), 1500));
+  const stop = (tr, c) => api(c.m, "/stash/stop", { method: "POST" }).then(() => setTimeout(() => poll(tr, c), 1000));
+  // satış döngüsü: ne olursa olsun başlat. Bir iş sürüyorsa önce durdur, bitmesini
+  // bekle (en çok ~20 sn), sonra tam satış (Town → satış → slota dönüş)
+  async function cycle(tr, c){
+    const last = tr.querySelector(".sLast");
+    try {
+      const busy = async () => { const r = await api(c.m, "/stash/status"); const s = await r.json(); return !!s.running; };
+      if (await busy()) {
+        last.textContent = "süren iş durduruluyor…";
+        await api(c.m, "/stash/stop", { method: "POST" });
+        for (let k = 0; k < 20 && await busy(); k++) await new Promise(r => setTimeout(r, 1000));
+      }
+      await api(c.m, "/stash/sell?step=all", { method: "POST" });
+      await new Promise(r => setTimeout(r, 1500));
+      last.textContent = await busy() ? "satış döngüsü başlatıldı" : "başlamadı: makine elle kontrolde ya da iş bitmedi; tekrar dene";
+      setTimeout(() => poll(tr, c), 2500);
+    } catch (e) { last.textContent = "bağlanılamadı"; }
+  }
+  function rows(){
+    $("sellRows").innerHTML = conns.map(c => `<tr data-id="${c.m.id}" style="border-top:1px solid #fff2">
+      <td style="padding:6px 4px"><b>${esc(c.m.name)}</b></td>
+      <td style="white-space:nowrap"><button class="sSell">Sat</button> <button class="sCycle" title="Satış döngüsünü başlat: Town → satış → slota dönüş (beklemelere bakmaz)">Döngü</button> <button class="sStop">Durdur</button></td>
+      <td><input type="checkbox" class="sAuto" title="Çanta dolunca kendisi Town → satış → slota dönüş"></td>
+      <td><input type="checkbox" class="sGuard" title="Bekçi (işaretsiz: saldırgan)"></td>
+      <td><input type="checkbox" class="sHalber" title="Halber'de tamir + satış (bekçiyse Ruber)"></td>
+      <td class="sMates" style="font-size:12px;white-space:nowrap">${conns.filter(o => o !== c).map(o => `<label style="margin-right:6px"><input type="checkbox" class="sMate" data-url="${esc(apiBase(o.m))}">${esc(o.m.name)}</label>`).join("")}</td>
+      <td class="sLast" style="color:var(--dim);font-size:12px"></td></tr>`).join("");
+    for (const tr of $("sellRows").children) {
+      const c = conns.find(x => String(x.m.id) === tr.dataset.id); if (!c) continue;
+      tr.querySelector(".sSell").onclick = () => sell(tr, c);
+      tr.querySelector(".sCycle").onclick = () => { if (confirm(c.m.name + ": satış döngüsü başlasın mı? (Town → satış → slota dönüş)")) cycle(tr, c); };
+      tr.querySelector(".sStop").onclick = () => stop(tr, c);
+      tr.querySelector(".sAuto").onchange = e => api(c.m, "/stash/config", { method: "POST", body: JSON.stringify({ sell: e.target.checked }) }).then(() => poll(tr, c));
+      tr.querySelector(".sGuard").onchange = e => api(c.m, "/stash/config", { method: "POST", body: JSON.stringify({ guard: e.target.checked }) }).then(() => poll(tr, c));
+      tr.querySelector(".sHalber").onchange = e => api(c.m, "/stash/config", { method: "POST", body: JSON.stringify({ halber: e.target.checked }) }).then(() => poll(tr, c));
+      // çekecek arkadaşlar: eski sıra korunur, yeni işaretlenen sona eklenir
+      for (const b of tr.querySelectorAll(".sMate")) b.onchange = () => {
+        const on = new Set([...tr.querySelectorAll(".sMate")].filter(x => x.checked).map(x => x.dataset.url));
+        const mates = (tr._mates || []).filter(u => on.has(u));
+        for (const u of on) if (!mates.includes(u)) mates.push(u);
+        tr._mates = mates;
+        api(c.m, "/stash/config", { method: "POST", body: JSON.stringify({ mates }) }).then(() => poll(tr, c));
+      };
+      poll(tr, c);
+    }
+  }
+  async function poll(tr, c){
+    const last = tr.querySelector(".sLast");
+    try {
+      const r = await api(c.m, "/stash/status");
+      if (r.status === 404) { last.textContent = "ajan eski (güncelle)"; return; }
+      const s = await r.json();
+      const a = tr.querySelector(".sAuto");
+      a.disabled = s.sell === undefined;
+      if (document.activeElement !== a) a.checked = !!s.sell;
+      const g = tr.querySelector(".sGuard");
+      g.disabled = s.guard === undefined;
+      if (document.activeElement !== g) g.checked = !!s.guard;
+      const hb = tr.querySelector(".sHalber");
+      hb.disabled = s.halber === undefined;
+      if (document.activeElement !== hb) hb.checked = !!s.halber;
+      hb.title = s.halber === undefined ? "Eski ajan (0.9.169'dan önce): Halber yok" : s.halber && s.guard ? "Halber açık ama bekçi: Ruber'e gider" : "Halber'de tamir + satış (bekçiyse Ruber)";
+      const ms = s.mates || [];
+      tr._mates = ms;
+      for (const b of tr.querySelectorAll(".sMate")) { b.disabled = s.mates === undefined; if (document.activeElement !== b) b.checked = ms.includes(b.dataset.url); }
+      // oto satış açık ama çekecek kimse yok: satışa giderse kasabada kalır
+      tr.querySelector(".sMates").style.background = s.sell && !s.guard && !ms.length ? "#ff5a5a33" : "";
+      tr.querySelector(".sMates").title = s.sell && !s.guard && !ms.length ? "Oto satış açık ama çekecek arkadaş seçili değil: satışa giderse kasabada kalır" : "";
+      last.textContent = (s.running ? "▶ " : "") + ((s.lines || []).slice(-1)[0] || "");
+    } catch (e) { last.textContent = "bağlanılamadı"; }
+  }
+  const each = f => { for (const tr of $("sellRows").children) { const c = conns.find(x => String(x.m.id) === tr.dataset.id); if (c) f(tr, c); } };
+  $("sellBtn").onclick = () => { stopCapture(); $("sellDlg").showModal(); rows(); };
+  $("sellClose").onclick = () => $("sellDlg").close();
+  $("sellAll").onclick = () => { if (confirm("Bütün makinelerde çanta yanındaki satıcıya satılsın mı?")) each(sell); };
+  $("sellStopAll").onclick = () => each(stop);
+  setInterval(() => { if ($("sellDlg").open) each(poll); }, 3000);
+})();
+// ---------- + Bas (Magic Anvil)
+(() => {
+  const H = m => ({ "X-Uplaj-Token": m.token, "Content-Type": "application/json" });
+  const api = (m, p, opt = {}) => fetch(apiBase(m) + p, { ...opt, headers: H(m) });
+  const cur = () => conns.find(c => String(c.m.id) === $("upgM").value);
+  async function poll(){
+    const c = cur(); if (!c) return;
+    try {
+      const r = await api(c.m, "/upgrade/status");
+      if (r.status === 404) { $("upgSt").textContent = "bu makinedeki ajan eski (+ Bas yok)"; return; }
+      const s = await r.json();
+      $("upgSt").textContent = (s.running ? "▶ " : "") + (s.status || "");
+      $("upgCnt").innerHTML = `Deneme <b>${s.tries}</b> · ✅ başarılı <b>${s.ok}</b> · ⚠️ başarısız <b>${s.fail}</b> · 🔥 yanan <b>${s.burned}</b>`;
+      const L = $("upgLog"), atEnd = L.scrollTop + L.clientHeight >= L.scrollHeight - 4;
+      L.textContent = (s.lines || []).join("\n");
+      if (atEnd) L.scrollTop = L.scrollHeight;
+    } catch (e) { $("upgSt").textContent = "bağlanılamadı"; }
+  }
+  $("upgBtn").onclick = () => {
+    stopCapture();
+    const sel = $("upgM"), was = sel.value || store.get("uplaj.upg.m") || "";
+    sel.innerHTML = conns.map(c => `<option value="${c.m.id}">${c.m.name}</option>`).join("");
+    if ([...sel.options].some(o => o.value === was)) sel.value = was;
+    $("upgDlg").showModal(); poll();
+  };
+  $("upgM").onchange = () => { store.set("uplaj.upg.m", $("upgM").value); poll(); };
+  $("upgClose").onclick = () => $("upgDlg").close();
+  $("upgGo").onclick = async () => {
+    const c = cur(); if (!c) return;
+    const r = await api(c.m, "/upgrade/run", { method: "POST", body: JSON.stringify({ target: +$("upgT").value || 7, max: +$("upgMax").value || 0 }) });
+    $("upgSt").textContent = r.ok ? "başladı" : (await r.text()).trim();
+    setTimeout(poll, 800);
+  };
+  $("upgStop").onclick = async () => { const c = cur(); if (c) await api(c.m, "/upgrade/stop", { method: "POST" }); setTimeout(poll, 500); };
+  $("upgReset").onclick = async () => { const c = cur(); if (c) await api(c.m, "/upgrade/status?reset=1", { method: "POST" }); poll(); };
+  setInterval(() => { if ($("upgDlg").open) poll(); }, 2000);
+})();
+
+</script>
+</body>
+</html>

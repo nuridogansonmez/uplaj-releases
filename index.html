@@ -76,19 +76,18 @@
   #pickBox label { display:flex; gap:6px; align-items:center; padding:3px 2px; white-space:nowrap; cursor:pointer; }
   #pickBox .pk-foot { display:flex; gap:4px; margin-top:6px; }
   #alWrap { position:relative; display:inline-block; }
-  .grp { display:inline-flex; gap:0; }
-  .grp > button { border-radius:0; margin-left:-1px; }
-  .grp > button:first-child { border-radius:6px 0 0 6px; margin-left:0; }
-  .grp > button:last-child { border-radius:0 6px 6px 0; }
-  #cfgWrap { position:relative; display:inline-block; }
-  #cfgBox { display:none; position:absolute; top:100%; right:0; z-index:50; margin-top:4px; background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:8px; min-width:230px; box-shadow:0 6px 20px #0008; flex-direction:column; gap:6px; }
-  #cfgBox.on { display:flex; }
-  #cfgBox > * { width:100%; text-align:left; }
-  #earn { display:flex; gap:6px; align-items:center; font-size:12px; color:var(--dim); }
-  #earn .e { background:var(--panel2); border:1px solid var(--line); border-radius:999px; padding:2px 9px; white-space:nowrap; }
-  #earn .e b { color:var(--text); } #earn .e.neg b { color:var(--warn); }
-  header button { transition:border-color .12s, background .12s; }
-  #alBox { display:none; position:absolute; top:100%; right:0; z-index:50; margin-top:4px; background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:8px; min-width:200px; box-shadow:0 6px 20px #0008; }
+  .bar .b-supply.on { background:#f5a524; color:#000; border-color:#f5a524; }
+  #drops { position:fixed; right:10px; bottom:10px; z-index:40; width:290px; max-height:45vh; overflow:auto; background:var(--panel2); border:1px solid var(--line); border-radius:8px; box-shadow:0 6px 20px #0008; font-size:12px; display:none; }
+  #drops.on { display:block; }
+  #drops .dh { display:flex; align-items:center; gap:6px; padding:4px 8px; border-bottom:1px solid var(--line); font-weight:600; cursor:pointer; position:sticky; top:0; background:var(--panel2); }
+  #drops.min .dl { display:none; }
+  #drops .dl > div { display:flex; align-items:center; gap:6px; padding:2px 8px; white-space:nowrap; }
+  #drops { width:320px; }
+  #drops .dl img { width:40px; height:40px; flex:none; image-rendering:pixelated; border-radius:3px; transition:transform .1s; transform-origin:left center; position:relative; }
+  #drops .dl img:hover { transform:scale(2.6); z-index:5; box-shadow:0 4px 14px #000a; }
+  #drops .dl .nm { overflow:hidden; text-overflow:ellipsis; flex:1; min-width:0; }
+  #drops .dl .tm { color:var(--dim); flex:none; }
+  #alBox { display:none; position:absolute; top:100%; left:0; z-index:50; margin-top:4px; background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:8px; min-width:200px; box-shadow:0 6px 20px #0008; }
   #alBox.on { display:block; }
   #alBox label { display:flex; gap:6px; align-items:center; padding:3px 2px; white-space:nowrap; cursor:pointer; }
   /* dar kutularda başlık sığsın: butonlar ve yazılar küçülür */
@@ -120,16 +119,15 @@
 <header>
   <b>uplaj</b>
   <input id="user" placeholder="adın" size="9" title="Diğer kişiler kontrolün kimde olduğunu bu isimle görür">
-  <span id="earn" title="Çantadaki Noah'ın saatlik değişimi (satış dahil, tamir/alım düşülmüş). Slot: makinenin bulunduğu / en son bulunduğu slot."></span>
+  <button id="add" class="primary">+ Makine</button>
+  <button id="takeAll">Hepsini al</button>
+  <button id="releaseAll">Hepsini bırak</button>
   <span class="sp"></span>
-  <span class="grp">
-    <button id="takeAll" title="Bütün makinelerin kontrolünü al">Hepsini al</button>
-    <button id="releaseAll" title="Bütün makinelerin kontrolünü bırak">Hepsini bırak</button>
-  </span>
-  <span class="grp">
-    <button id="manAll" title="Bütün makinelerde 'Elle oyna'yı aç: program hiçbir şeye dokunmaz (satış, PT, Genie, pot…)">✋ Hepsi elle</button>
-    <button id="autoAll" title="Bütün makinelerde 'Elle oyna'yı kapat: program kaldığı yerden devam eder">🤖 Hepsi oto</button>
-  </span>
+  <select id="mode" title="Fare modu"><option value="abs">Fare: ekrandaki nokta</option><option value="rel">Fare: kilitli (kamera)</option></select>
+  <label class="chk"><input type="checkbox" id="cmdctrl"> Cmd = Ctrl</label>
+  <select id="voice" title="Sesli uyarı dili (ölüm, DC, çanta)"><option value="en">Ses: İngilizce</option><option value="tr">Ses: Türkçe</option><option value="off">Ses: kapalı</option></select>
+  <span id="alWrap"><button id="alBtn" title="Hangi uyarılar açık (ses + başlıktaki işaret)">Uyarılar</button><div id="alBox"></div></span>
+  <label class="chk" title="Açık: makineye tıklayınca kontrol direkt sende (diğer kişide olsa bile), 'Kontrolü al' butonu gizli. Kapalı: başkası kullanıyorsa 'Kontrolü al' butonuyla alınır."><input type="checkbox" id="autotake"> Tıkla = kontrol</label>
   <select id="layout" title="Ekranda kaç makine görünsün">
     <option value="auto">Düzen: otomatik</option><option value="tabs">Sekmeli (üstte sekmeler)</option><option value="1">1'li</option><option value="2">2'li</option>
     <option value="4">4'lü</option><option value="6">6'lı</option><option value="8">8'li</option><option value="9">9'lu</option>
@@ -137,23 +135,14 @@
   <span id="pickWrap"><button id="pick" title="Grid'de hangi makineler görünsün">Makineler</button><div id="pickBox"></div></span>
   <span id="pager"><button id="pgPrev">‹</button><span id="pgText"></span><button id="pgNext">›</button></span>
   <button id="solo" title="Seçili makineyi büyüt / grid'e dön">Büyüt</button>
-  <span class="grp">
-    <button id="sellBtn" title="Satış ayarları: Oto, Bekçi, Halber, çekecek arkadaşlar">💰 Sat</button>
-    <button id="vipBtn" title="VIP'e atma, mana/can, Elle oyna">📦 VIP</button>
-    <button id="ptBtn" title="PT dışında kalanı davet et, slota çek, Genie başlat">👥 PT</button>
-    <button id="mktBtn" title="Pazar fiyat takibi">📈 Pazar</button>
-    <button id="upgBtn" title="Magic Anvil: eşyaları sırayla basar">⚒ + Bas</button>
-  </span>
-  <span id="alWrap"><button id="alBtn" title="Hangi uyarılar açık (ses + şeritteki işaret)">🔔</button><div id="alBox"></div></span>
-  <span id="cfgWrap"><button id="cfgBtn" title="Ayarlar">⚙</button><div id="cfgBox">
-    <select id="mode" title="Fare modu"><option value="abs">Fare: ekrandaki nokta</option><option value="rel">Fare: kilitli (kamera)</option></select>
-    <label class="chk"><input type="checkbox" id="cmdctrl"> Cmd = Ctrl</label>
-    <select id="voice" title="Sesli uyarı dili (ölüm, DC, çanta)"><option value="en">Ses: İngilizce</option><option value="tr">Ses: Türkçe</option><option value="off">Ses: kapalı</option></select>
-    <label class="chk" title="Açık: makineye tıklayınca kontrol direkt sende (diğer kişide olsa bile), 'Kontrolü al' butonu gizli. Kapalı: başkası kullanıyorsa 'Kontrolü al' butonuyla alınır."><input type="checkbox" id="autotake"> Tıkla = kontrol</label>
-    <button id="share" title="Makine listesini ortağına göndermek için kopyala / yapıştır">📋 Makine listesi</button>
-    <button id="upd" title="İnternetteki son sürümü bütün makinelere kur (Shift+tık: exe dosyası seç)">⬆ Güncelle</button>
-    <button id="add" class="primary">+ Makine</button>
-  </div></span>
+  <button id="lootBtn" title="Düşen eşyalar, eşya isim/değerleri ve kazanç">Kazanç</button>
+  <button id="mktBtn" title="Pazar fiyat takibi: Sell/Buy, fark, saatlik değişim">Pazar</button>
+  <button id="vipBtn" title="Çanta dolmak üzereyken korunan eşyalar dışındakileri VIP depoya at">VIP</button>
+  <button id="sellBtn" title="Çantadaki silah/zırhları yanındaki satıcıya sat (Town yok, slota dönüş yok)">Sat</button>
+  <button id="ptBtn" title="PT dışında kalanı arkadaş listesinden davet et, slota çek, Genie başlat">PT</button>
+  <button id="upgBtn" title="Magic Anvil: çantadaki eşyaları sırayla hedef + seviyesine kadar basar">+ Bas</button>
+  <button id="share" title="Makine listesini ortağına göndermek için kopyala / yapıştır">Liste</button>
+  <button id="upd" title="İnternetteki son sürümü bütün makinelere kur (Shift+tık: exe dosyası seç)">Güncelle</button>
   <input type="file" id="updFile" accept=".exe" hidden>
 </header>
 <div id="hint">
@@ -163,6 +152,25 @@
 <nav id="tabbar"></nav>
 <main id="grid"></main>
 
+<dialog id="lootDlg" style="width:min(1100px,96vw);max-height:90vh;overflow:auto">
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <h3 style="margin:0;flex:1">Kazanç</h3>
+    <select id="lootDay"></select>
+    <button id="lootReload">Yenile</button>
+    <button id="lootClose">Kapat</button>
+  </div>
+  <div id="lootMsg" style="color:var(--dim);margin:6px 0"></div>
+  <div id="lootTop"></div>
+  <details id="lootMore" style="margin-top:12px"><summary style="cursor:pointer;color:var(--dim)">Ayrıntılar (seçilen gün: makine makine kazanç, takip edilenler)</summary>
+  <div id="lootSum" style="margin-top:8px"></div>
+  <h4 style="margin:14px 0 4px">Gelen eşyalar (seçilen gün)</h4>
+  <div id="lootGot" style="color:var(--dim)"></div>
+  </details>
+  <h4 style="margin:14px 0 4px">Eşya isim ve değerleri <span style="font-weight:400;color:var(--dim)">(Noah; NPC'ye satılanın NPC fiyatı, pazarda satılanın pazar fiyatı. Herkeste ortak.)</span></h4>
+  <div style="margin-bottom:6px;color:var(--dim)"><input type="checkbox" id="lootOnlyNew" checked style="width:auto;margin:0 4px 0 0;vertical-align:middle">Sadece isimsizleri göster · mavi çerçeveli simgeye tıkla: oyundaki bilgi kutusu (ad + satış fiyatı) görünür</div>
+  <img id="lootTip" style="display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);max-width:92vw;max-height:86vh;z-index:10;border:2px solid var(--acc);border-radius:8px;cursor:zoom-out" onclick="this.style.display='none'">
+  <div id="lootIcons" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:6px"></div>
+</dialog>
 <dialog id="upgDlg" style="width:min(640px,96vw);max-height:90vh;overflow:auto">
   <div style="display:flex;gap:8px;align-items:center"><h3 style="margin:0;flex:1">⚒️ + Bas (Magic Anvil)</h3><button id="upgClose">Kapat</button></div>
   <div style="color:var(--dim);margin:8px 0">Karakter örsün yanında, <b>Item Upgrade penceresi açık</b> olmalı (girişte çıkan posta / duyuru pencerelerini Başlat kendisi kapatır), + kâğıdı çantada. Ajan çantadaki eşyaları soldan sağa sırayla alır; seviye seviye gider: önce hepsini bir üst seviyeye, sonra bir sonrakine; hedefe gelen ya da yanan eşya biter. Animasyonu kesmez, her denemede sonucu bekler. Giriş başına hak dolunca ("cannot") durur; çıkıp girdikten sonra örsü açıp yeniden başlatın. Panelden fare/klavye kullanılsa da sürer; sadece <b>Durdur</b> durdurur.</div>
@@ -352,7 +360,7 @@ const ITEMS = [
 const WEIGHT_SHOW = 200, WEIGHT_WARN = 100; // kalan ağırlık: panelde göster / sesli uyar
 const BAG_WARN = 3; // bu kadar boş göz kalınca uyar
 // Uyarı türlerini aç/kapat (bu tarayıcıda saklanır). Kapalı tür: ses yok, başlıkta işaret yok.
-const ALERT_KINDS = [["death", "Ölüm / DC (ses)"], ["bag", "Çanta doluyor 🎒"], ["items", "Hammer / Genie / Wolf 🔨🧞🐺"], ["weight", "Ağırlık ⚖"], ["ks", "KS şüphesi ⚠KS"], ["dmg", "Ortalama vuruş ⚔ (son 5 dk)"], ["coin", "Kazanç / saat 💰"]];
+const ALERT_KINDS = [["death", "Ölüm / DC (ses)"], ["bag", "Çanta doluyor 🎒"], ["items", "Hammer / Genie / Wolf 🔨🧞🐺"], ["weight", "Ağırlık ⚖"], ["ks", "KS şüphesi ⚠KS"], ["dmg", "Ortalama vuruş ⚔ (son 5 dk)"], ["drops", "Canlı drop listesi (sağ alt)"], ["coin", "Coin / saat 💰 (Item sekmesi)"]];
 const alertOn = k => (store.get("uplaj.alerts", {}) || {})[k] !== false;
 // makineye özel KS kapatma (ör. laptop: yanlış uyarı veriyor). Varsayılan: laptop kapalı.
 const ksOff = name => { const m = store.get("uplaj.ksOff", null); return m ? !!m[name] : /laptop/i.test(name); };
@@ -567,7 +575,7 @@ class Conn {
       <div class="center">bağlanıyor…</div>
       <div class="bar"><span class="name"></span><span class="p-game pill" title="oyun / launcher durumu"></span><span class="p-bag pill" title="çantadaki boş göz (28'den)"></span><span class="p-items"></span><span class="p-conn pill">…</span><span class="p-esp pill">kart</span>
         <span class="p-own pill">kontrol</span><span class="p-rtt pill">– ms</span><span class="p-path pill" title="bağlantı yolu"></span><span class="p-ver pill" title="program sürümü"></span>
-        <span class="sp" style="flex:1"></span><button class="b-retry" style="display:none" title="Start'a kadar dene: 'bağlanamadı' gelince launcher'ı kapatıp yeniden açar; Start gelince durur">🔄</button><button class="b-keys" title="Özel tuşlar: Alt+F4, Ctrl+Alt+Del, Görev Yöneticisi…">⌨</button><button class="b-otp" title="Bu makinedeki karakterin seed'ini kopyala ve OTP sitesini aç">OTP</button><button class="b-take">Kontrolü al</button><button class="b-edit" title="Düzenle">⚙</button></div>
+        <span class="sp" style="flex:1"></span><button class="b-retry" style="display:none" title="Start'a kadar dene: 'bağlanamadı' gelince launcher'ı kapatıp yeniden açar; Start gelince durur">🔄</button><button class="b-supply" title="Tedarik: VIP'ten alma, satış, alışveriş yaparken bas. Açıkken çantadaki değişiklikler kazanç/drop sayılmaz. Bitince tekrar bas.">📦</button><button class="b-keys" title="Özel tuşlar: Alt+F4, Ctrl+Alt+Del, Görev Yöneticisi…">⌨</button><button class="b-otp" title="Bu makinedeki karakterin seed'ini kopyala ve OTP sitesini aç">OTP</button><button class="b-take">Kontrolü al</button><button class="b-edit" title="Düzenle">⚙</button></div>
       <div class="num"></div>`;
     this.tile = t; this.video = t.querySelector("video"); this.center = t.querySelector(".center");
     t.querySelector(".name").textContent = this.m.name;
@@ -582,6 +590,15 @@ class Conn {
       } catch (err) { alert(this.m.name + ": " + (err.message || err)); }
     };
     t.querySelector(".b-edit").onclick = e => { e.stopPropagation(); openDialog(this.m); };
+    t.querySelector(".b-supply").onclick = async e => {
+      e.stopPropagation();
+      const on = !(this.status.game && this.status.game.supply);
+      const b = t.querySelector(".b-supply"); b.classList.toggle("on", on);
+      try {
+        const r = await fetch(apiBase(this.m) + "/loot/supply?on=" + (on ? 1 : 0), { method: "POST", headers: { "X-Uplaj-Token": this.m.token } });
+        if (!r.ok) throw new Error(r.status === 404 ? "bu makinedeki program eski (0.7.23 gerekli)" : (await r.text()).trim());
+      } catch (err) { b.classList.toggle("on", !on); alert(this.m.name + ": " + (err.message || err)); }
+    };
     t.querySelector(".b-otp").onclick = e => { e.stopPropagation(); otpMenu(this); };
     t.querySelector(".b-keys").onclick = e => { e.stopPropagation(); keysMenu(this); };
     t.addEventListener("mousedown", e => onTileMouseDown(this, e));
@@ -752,12 +769,12 @@ class Conn {
       sp.title = "Ortalama vuruş: " + g.dmg.toLocaleString("tr-TR") + " (son 5 dk, " + g.dmgn + " vuruş okundu)" + (g.kill ? "\nKesim başı EXP: " + g.kill.toLocaleString("tr-TR") : "");
       box.appendChild(sp);
     }
-    // kazanç: çantadaki Noah'ın saatlik değişimi (satış dahil, tamir/alım düşülmüş)
-    if (g && st === "game" && g.noahm > 0 && alertOn("coin")) {
+    // yerden toplanan coin, son 60 dk (Item sekmesindeki "Picked up N Coins.")
+    if (g && st === "game" && g.coin > 0 && alertOn("coin")) {
       const sp = document.createElement("span");
-      sp.className = "p-it pill" + (g.noahh < 0 ? " warn" : "");
-      sp.textContent = "💰" + shortNoah(g.noahh) + "/sa";
-      sp.title = "Çantadaki Noah'ın saatlik değişimi (son " + g.noahm + " dk; satış dahil, tamir/alım düşülmüş): " + Math.round(g.noahh).toLocaleString("tr-TR");
+      sp.className = "p-it pill";
+      sp.textContent = "💰" + (g.coin >= 1e6 ? (g.coin / 1e6).toFixed(1) + "M" : Math.round(g.coin / 1000) + "k");
+      sp.title = "Son 60 dakikada yerden toplanan coin: " + g.coin.toLocaleString("tr-TR");
       box.appendChild(sp);
     }
     // EXP geliyor ama "Picked up" satırı yok: bilgi kutusu All sekmesinde kalmış
@@ -771,6 +788,12 @@ class Conn {
       // sesli uyarı yok (Nuri istemedi), sadece işaret
     }
     this.noPickLast = noPick;
+    // tedarik modu ve canlı droplar
+    const sup = !!(g && g.supply);
+    this.tile.querySelector(".b-supply").classList.toggle("on", sup);
+    if (sup) { const sp = document.createElement("span"); sp.className = "p-it pill warn"; sp.textContent = "📦tedarik"; sp.title = "Tedarik modu açık: kazanç sayılmıyor"; box.prepend(sp); }
+    let dr = []; try { dr = g && g.drops ? JSON.parse(g.drops) : []; } catch (e) {}
+    if (JSON.stringify(dr) !== JSON.stringify(this.drops || [])) { this.drops = dr; renderDrops(); }
     const pb = this.tile.querySelector(".p-bag");
     if (bag >= 0) { pb.textContent = bag === 0 ? "🎒DOLU" : "🎒" + bag; pb.className = "p-bag pill on " + (bag === 0 ? "bad" : bag <= BAG_WARN ? "warn" : ""); }
     else pb.className = "p-bag pill";
@@ -944,9 +967,9 @@ function rebuild(){
   conns.forEach(c => c.close());
   $("grid").innerHTML = "";
   if (!machines.length) {
-    $("grid").innerHTML = `<div id="empty"><h3>Henüz makine yok</h3>Sağ üstteki <b>⚙</b> menüsünden <b>+ Makine</b> ile oyun PC'lerini ekle.
+    $("grid").innerHTML = `<div id="empty"><h3>Henüz makine yok</h3>Sağ üstteki <b>+ Makine</b> ile oyun PC'lerini ekle.
       Her PC'nin adresi ve erişim kodu, o PC'de açık olan uplaj-agent penceresinde yazar.<br><br>
-      Liste kodun varsa ⚙ → <b>Makine listesi</b>'ne basıp yapıştır, bütün makineler tek seferde eklenir.</div>`;
+      Liste kodun varsa <b>Liste</b>'ye basıp yapıştır, bütün makineler tek seferde eklenir.</div>`;
   }
   conns = machines.map((m, i) => new Conn(m, i));
   active = null; capture = false;
@@ -1017,9 +1040,6 @@ function buildAlerts(){
 $("alBtn").onclick = e => { e.stopPropagation(); const b = $("alBox"); if (!b.classList.contains("on")) buildAlerts(); b.classList.toggle("on"); };
 $("alBox").onclick = e => e.stopPropagation();
 document.addEventListener("click", () => $("alBox").classList.remove("on"));
-$("cfgBtn").onclick = e => { e.stopPropagation(); $("cfgBox").classList.toggle("on"); };
-$("cfgBox").onclick = e => e.stopPropagation();
-document.addEventListener("click", () => $("cfgBox").classList.remove("on"));
 $("pick").onclick = e => { e.stopPropagation(); const b = $("pickBox"); if (!b.classList.contains("on")) buildPick(); b.classList.toggle("on"); };
 $("pickBox").onclick = e => e.stopPropagation();
 document.addEventListener("click", () => $("pickBox").classList.remove("on"));
@@ -1292,63 +1312,6 @@ document.addEventListener("keyup", e => {
 // ---------- Üst butonlar
 $("takeAll").onclick = () => conns.forEach(c => c.take());
 $("releaseAll").onclick = () => { stopCapture(); conns.forEach(c => c.release()); };
-// Elle oyna: hepsinde aç / kapat
-async function manualAll(on){
-  const res = await Promise.all(conns.map(c => fetch(apiBase(c.m) + "/manual?on=" + (on ? 1 : 0), { method: "POST", headers: { "X-Uplaj-Token": c.m.token }, signal: AbortSignal.timeout(8000) })
-    .then(r => r.ok ? null : c.m.name + ": " + r.status).catch(e => c.m.name + ": bağlanamadı")));
-  const bad = res.filter(Boolean);
-  if (bad.length) alert((on ? "Elle oyna açılamadı:\n" : "Elle oyna kapatılamadı:\n") + bad.join("\n"));
-  refreshEarn();
-}
-$("manAll").onclick = () => { if (confirm("Bütün makinelerde 'Elle oyna' açılsın mı? Program satış, PT, Genie, pot gibi hiçbir şeye dokunmaz.")) manualAll(true); };
-$("autoAll").onclick = () => manualAll(false);
-
-// ---------- Kazanç özeti: makine başına saatlik Noah değişimi, slot slot toplam
-function shortNoah(n){
-  const a = Math.abs(n), sg = n < 0 ? "−" : "+";
-  return sg + (a >= 1e9 ? (a / 1e9).toFixed(2) + "B" : a >= 1e6 ? (a / 1e6).toFixed(1) + "M" : a >= 1e3 ? Math.round(a / 1e3) + "K" : String(Math.round(a)));
-}
-const SLOT_R = 60; // aynı slottakiler birbirine bu kadar yakın
-const earnInfo = new Map(); // makine adı -> { pos, manual, slot }
-let earnSlots = store.get("uplaj.earnSlots", {}); // makine adı -> son slot konumu [x,y]
-async function refreshEarn(){
-  await Promise.all(conns.map(async c => {
-    try {
-      const r = await fetch(apiBase(c.m) + "/stash/status", { headers: { "X-Uplaj-Token": c.m.token }, signal: AbortSignal.timeout(8000) });
-      if (!r.ok) return;
-      const st = await r.json();
-      const pos = st.pos && st.pos.length === 2 ? st.pos : null;
-      // kasabada değilse (Ruber'e 150'den uzak) bulunduğu yer slottur
-      if (pos && Math.hypot(pos[0] - 538, pos[1] - 563) > 150) earnSlots[c.m.name] = pos;
-      earnInfo.set(c.m.name, { manual: !!st.manual });
-    } catch (e) {}
-  }));
-  store.set("uplaj.earnSlots", earnSlots);
-  renderEarn();
-}
-function renderEarn(){
-  const box = $("earn"); if (!box) return;
-  const groups = []; let total = 0, n = 0, man = 0;
-  for (const c of conns) {
-    const g = c.status && c.status.game;
-    if (earnInfo.get(c.m.name)?.manual) man++;
-    if (!g || !(g.noahm > 0)) continue;
-    total += g.noahh; n++;
-    const p = earnSlots[c.m.name];
-    let grp = p && groups.find(x => Math.hypot(x.p[0] - p[0], x.p[1] - p[1]) <= SLOT_R);
-    if (!grp) { grp = { p: p || [0, 0], sum: 0, who: [], none: !p }; groups.push(grp); }
-    grp.sum += g.noahh; grp.who.push(c.m.name + " " + shortNoah(g.noahh));
-  }
-  groups.sort((a, b) => a.none - b.none || a.p[0] - b.p[0]);
-  const fmt = x => Math.round(x).toLocaleString("tr-TR");
-  let html = n ? `<span class="e${total < 0 ? " neg" : ""}" title="${n} makine, saatlik net: ${fmt(total)}">💰 Toplam <b>${shortNoah(total)}/sa</b></span>` : "";
-  groups.forEach((g, i) => { html += `<span class="e${g.sum < 0 ? " neg" : ""}" title="${g.none ? "Slotu henüz bilinmeyen" : "Slot " + g.p.join(",")}:\n${g.who.join("\n")}">${g.none ? "?" : "Slot " + (i + 1)} <b>${shortNoah(g.sum)}</b></span>`; });
-  if (man) html += `<span class="e" style="border-color:var(--warn)" title="Elle oyna açık makine sayısı">✋ ${man} elle</span>`;
-  box.innerHTML = html;
-}
-setInterval(refreshEarn, 60000);
-setInterval(renderEarn, 10000);
-setTimeout(refreshEarn, 3000);
 $("share").onclick = () => {
   const code = btoa(unescape(encodeURIComponent(JSON.stringify(machines.map(({name,url,token,otp,off}) => ({name,url,token,otp: otp || "", off: off || [], otpUrl: store.get("uplaj.otpUrl", "")}))))));
   const input = prompt("Bu kodu ortağına gönder. Ortağın kendi panelinde 'Liste'ye basıp bu kutuya yapıştırınca bütün makineler eklenir.\n\nBaşkasından kod aldıysan buraya yapıştırıp Tamam'a bas:", code);
@@ -1489,7 +1452,393 @@ $("updFile").onchange = async () => {
 rebuild();
 if (!machines.length && location.protocol.startsWith("http") && !location.hostname.endsWith("github.io")) openDialog(null);
 </script>
+<div id="drops"><div class="dh" title="tıkla: küçült / büyüt">🎁 Son düşenler <span class="dc" style="color:var(--dim);font-weight:400"></span></div><div class="dl"></div></div>
 <script>
+// ---------- Canlı drop listesi (makineler son 30 dakikada çantaya gelenleri gönderir)
+let DROP_LABELS = {}, dropLabelsAt = 0;
+// bütün makinelerin simgeleri (parmak izi) — benzer simgeye isim taşımak için
+let ICON_SIGS = {};
+const SIM_AUTO = 8, SIM_SUGGEST = 15; // kanal başına ortalama fark: bunun altı aynı eşya / öneri
+const sigDist = (a, b) => { let d = 0; for (let i = 0; i < 72; i++) d += Math.abs(a[i] - b[i]); return d / 72; };
+// nearestNamed: isimsiz simgeye en çok benzeyen isimli simge {id, d}
+function nearestNamed(id, labels, sigs){
+  const s = sigs[id]; if (!s) return null;
+  let best = null;
+  for (const [j, lb] of Object.entries(labels)) {
+    if (j === id || !lb.name || lb.name === "(eşya değil)" || !sigs[j]) continue;
+    const d = sigDist(s, sigs[j]);
+    if (!best || d < best.d) best = { id: j, d };
+  }
+  return best;
+}
+// dropLabel: drop listesinde gösterilecek etiket (yoksa çok benzer isimli simgeninki)
+const simCache = {};
+function dropLabel(id){
+  const lb = DROP_LABELS[id];
+  if (lb && lb.name) return lb;
+  if (!(id in simCache)) { const n = nearestNamed(id, DROP_LABELS, ICON_SIGS); simCache[id] = n && n.d <= SIM_AUTO ? n.id : null; }
+  return simCache[id] ? DROP_LABELS[simCache[id]] : lb;
+}
+function mergeLootDB(icons, labels){
+  for (const [id, ic] of Object.entries(icons || {})) if (ic.sig) ICON_SIGS[id] = ic.sig;
+  for (const [id, lb] of Object.entries(labels || {})) if (!DROP_LABELS[id] || lb.t > DROP_LABELS[id].t) DROP_LABELS[id] = lb;
+  for (const k in simCache) delete simCache[k];
+}
+async function loadDropLabels(force){
+  if (!force && Date.now() - dropLabelsAt < 120000) return;
+  dropLabelsAt = Date.now();
+  await Promise.all(conns.map(async c => {
+    try {
+      const r = await fetch(apiBase(c.m) + "/loot/index", { headers: { "X-Uplaj-Token": c.m.token } });
+      if (r.ok) { const ix = await r.json(); mergeLootDB(ix.icons, ix.labels); }
+    } catch (e) {}
+  }));
+  renderDrops();
+}
+function renderDrops(){
+  const box = $("drops"); if (!box) return;
+  const all = []; let hidden = 0;
+  for (const c of conns) for (const [t, id, n] of c.drops || []) {
+    const lb = dropLabel(id);
+    if (lb && lb.name === "(eşya değil)") continue;
+    if (lb && lb.hide) { hidden += n; continue; }
+    all.push({ c, t, id, n, lb });
+  }
+  all.sort((a, b) => b.t - a.t);
+  const on = alertOn("drops") && all.length > 0;
+  box.classList.toggle("on", on);
+  if (!on) return;
+  if (all.some(d => !d.lb)) loadDropLabels();
+  const fmt = n => Math.round(n).toLocaleString("tr-TR");
+  box.querySelector(".dc").textContent = "(" + all.length + (hidden ? ", 🙈" + hidden + " gizli" : "") + ", son 30 dk)";
+  box.querySelector(".dl").innerHTML = all.slice(0, 30).map(d => {
+    const ago = Math.max(0, Math.round((Date.now() / 1000 - d.t) / 60));
+    const v = d.lb && +d.lb.price ? " · " + fmt(d.n * d.lb.price) : "";
+    const nm = (d.lb ? d.lb.name : "isimsiz eşya").replace(/[<>&]/g, "");
+    return `<div><b style="flex:none">${d.c.m.name.replace(/[<>&]/g, "")}</b><img src="${apiBase(d.c.m)}/loot/icon?id=${d.id}&token=${encodeURIComponent(d.c.m.token)}"><span class="nm" title="${nm}">+${d.n} ${nm}${d.lb && d.lb.by === "oto" ? ' <i style="color:var(--dim)">(oto)</i>' : ""}${v}</span><span class="tm">${ago ? ago + " dk" : "şimdi"}</span></div>`;
+  }).join("");
+}
+$("drops").querySelector(".dh").onclick = () => $("drops").classList.toggle("min");
+setInterval(renderDrops, 60000);
+
+// ---------- Kazanç: makinelerin dakikalık çanta kaydından hesap
+(() => {
+  const fmt = n => Math.round(n).toLocaleString("tr-TR");
+  const NOT_ITEM = "(eşya değil)"; // bu isimle işaretlenenler listede ve hesapta yok
+  const ignored = id => L.labels[id] && L.labels[id].name === NOT_ITEM;
+  // aynı isim verilen simgeler tek eşya: hepsi bir temsilci kimliğe çevrilir
+  // (aynı eşyanın simgesi bazen farklı okunuyor; yoksa iki kez sayılır)
+  function buildCanon(){
+    const groups = {};
+    for (const [id, lb] of Object.entries(L.labels)) {
+      const n = (lb.name || "").trim().toLocaleLowerCase("tr");
+      if (!n || lb.name === NOT_ITEM) continue;
+      (groups[n] = groups[n] || []).push(id);
+    }
+    L.canon = {}; L.gflag = {};
+    for (const ids of Object.values(groups)) {
+      // temsilci: değeri girilmiş, simgesi olan ilk kimlik
+      ids.sort((a, b) => ((+L.labels[b].price > 0) - (+L.labels[a].price > 0)) || (!!L.icons[b] - !!L.icons[a]) || a.localeCompare(b));
+      for (const id of ids) L.canon[id] = ids[0];
+      // gizli/takip: gruptan biri işaretliyse hepsi
+      L.gflag[ids[0]] = { hide: ids.some(i => L.labels[i].hide), track: ids.some(i => L.labels[i].track) };
+    }
+    // isimsiz ama isimli bir simgeye çok benzeyen (ışık/karanlık farkı) simgeler o eşya sayılır
+    const sigs = {}; for (const [id, ic] of Object.entries(L.icons)) if (ic.sig) sigs[id] = ic.sig;
+    L.near = {};
+    for (const id of Object.keys(L.icons)) {
+      if (L.labels[id] && L.labels[id].name) continue;
+      const n = nearestNamed(id, L.labels, sigs);
+      if (!n) continue;
+      L.near[id] = n;
+      if (n.d <= SIM_AUTO) L.canon[id] = L.canon[n.id] || n.id;
+    }
+  }
+  const C = id => (L && L.canon && L.canon[id]) || id;
+  const flag = (id, f) => !!((L.gflag && L.gflag[id] && L.gflag[id][f]) || (L.labels[id] && L.labels[id][f]));
+  let L = null; // son yüklenen veri
+  const iconURL = (src, id) => apiBase(src.m) + "/loot/icon?id=" + id + "&token=" + encodeURIComponent(src.m.token);
+  const get = (c, path) => fetch(apiBase(c.m) + path, { headers: { "X-Uplaj-Token": c.m.token } });
+  const today = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  async function load(){
+    const day = $("lootDay").value || today();
+    $("lootMsg").textContent = "Makinelerden okunuyor…";
+    const icons = {}, labels = {}, per = [], tips = {}, daysAll = new Set([today()]);
+    await Promise.all(conns.map(async c => {
+      try {
+        const ix = await (await get(c, "/loot/index")).json();
+        (ix.days || []).forEach(d => daysAll.add(d));
+        for (const [id, ic] of Object.entries(ix.icons || {})) if (!icons[id]) icons[id] = { ...ic, src: c };
+        for (const [id, lb] of Object.entries(ix.labels || {})) if (!labels[id] || lb.t > labels[id].t) labels[id] = lb;
+        for (const id of ix.tips || []) if (!tips[id]) tips[id] = c;
+        const readDay = async d => (await (await get(c, "/loot/day?d=" + d)).text()).split("\n").filter(Boolean).map(l => { try { return JSON.parse(l); } catch (e) { return null; } }).filter(Boolean);
+        const rows = await readDay(day);
+        // son 24 saat: makinenin son iki gün dosyası (makinenin kendi saatine göre adlı), zamana göre süzülür
+        const since = Date.now() / 1000 - 86400;
+        const last2 = (ix.days || []).slice().sort().slice(-2);
+        let rows24 = [];
+        for (const d of last2) rows24 = rows24.concat(d === day ? rows : await readDay(d));
+        rows24 = rows24.filter(r => r.t >= since - 60);
+        per.push({ c, rows, rows24, labels: ix.labels || {} });
+      } catch (e) { per.push({ c, rows: [], err: true }); }
+    }));
+    // eksik etiketleri diğer makinelere de yaz (herkeste aynı liste)
+    for (const p of per) {
+      if (p.err) continue;
+      const miss = {};
+      for (const [id, lb] of Object.entries(labels)) if (!p.labels[id] || p.labels[id].t < lb.t) miss[id] = lb;
+      if (Object.keys(miss).length) fetch(apiBase(p.c.m) + "/loot/labels", { method: "POST", headers: { "X-Uplaj-Token": p.c.m.token, "Content-Type": "application/json" }, body: JSON.stringify(miss) }).catch(() => {});
+    }
+    L = { day, icons, labels, per, tips };
+    mergeLootDB(icons, labels); renderDrops();
+    const sel = $("lootDay"), cur = sel.value || day;
+    sel.innerHTML = [...daysAll].sort().reverse().map(d => `<option>${d}</option>`).join(""); sel.value = cur;
+    render();
+  }
+  function stats(rows){
+    const price = id => (L.labels[id] && +L.labels[id].price) || 0;
+    const got = {}; let coins = 0, sales = 0, mins = 0, swaps = 0, supply = 0;
+    const tot = r => { const m = {}; for (const s of r.s || []) if (s) { const k = C(s[0]); m[k] = (m[k] || 0) + Math.max(1, s[1]); } return m; };
+    rows.sort((a, b) => a.t - b.t);
+    for (let k = 1; k < rows.length; k++) {
+      const a = rows[k - 1], b = rows[k];
+      if (b.t - a.t > 300) continue; // arada kayıt yoksa (oyun kapalı) sayma
+      if (a.x || b.x) { supply++; continue; } // 📦 tedarik modu: sayma
+      // karakter değişimi: gözlerin çoğu bir anda farklı ya da Noah çok büyük değişti -> o dakikayı sayma
+      let diff = 0;
+      for (let q = 0; q < 28; q++) { const x = a.s && a.s[q], y = b.s && b.s[q]; if ((x ? C(x[0]) : "") !== (y ? C(y[0]) : "")) diff++; }
+      if (diff >= 8 || (a.noah >= 0 && b.noah >= 0 && Math.abs(b.noah - a.noah) > 5000000 && diff >= 3)) { swaps++; continue; }
+      mins += (b.t - a.t) / 60;
+      // bir dakikada 5+ göz birden değiştiyse (VIP'ten alma, toplu taşıma): eşya gelişi sayılmaz
+      if (diff >= 5) { supply++; continue; }
+      // NPC satış penceresi açıkken (p=50): eşya gelişi sayılmaz, Noah artışı satıştır
+      if (a.p === 50 || b.p === 50) { if (a.noah >= 0 && b.noah > a.noah) sales += b.noah - a.noah; continue; }
+      // bilgi kutusu okunuyorsa (pa): coin = "Picked up N Coins" toplamı, fazlası satış/takas;
+      // "Picked up <eşya>" satırı yoksa çantaya gelenler drop değil (VIP, satın alma, takas)
+      if (b.pa) {
+        coins += b.pc || 0;
+        if (a.noah >= 0 && b.noah >= 0 && b.noah - a.noah > (b.pc || 0) + 1000) sales += b.noah - a.noah - (b.pc || 0);
+        if (!(b.pk > 0)) continue;
+      }
+      const ta = tot(a), tb = tot(b);
+      const dd = {};
+      for (const id of new Set([...Object.keys(ta), ...Object.keys(tb)])) dd[id] = (tb[id] || 0) - (ta[id] || 0);
+      // aynı gözde eşya değişti ve eskisi kayboldu: aynı eşya farklı göründü (yeni rare'in
+      // yanıp sönen çerçevesi gibi) — drop değil
+      for (let q = 0; q < 28; q++) {
+        const x = a.s && a.s[q], y = b.s && b.s[q];
+        if (!x || !y) continue;
+        const kp = C(x[0]), kc = C(y[0]);
+        if (kp === kc || !(dd[kp] < 0) || !(dd[kc] > 0)) continue;
+        const m = Math.min(-dd[kp], dd[kc]); dd[kp] += m; dd[kc] -= m;
+      }
+      let lost = 0;
+      for (const [id, d] of Object.entries(dd)) {
+        if (ignored(id)) continue;
+        if (d > 0) got[id] = (got[id] || 0) + d; else lost -= d;
+      }
+      if (!b.pa && a.noah >= 0 && b.noah >= 0 && b.noah > a.noah) {
+        const d = b.noah - a.noah;
+        if (lost >= 2 && d > 100000) sales += d; else coins += d; // eşya azalıp Noah sıçradıysa: satış
+      }
+    }
+    let value = 0; for (const [id, n] of Object.entries(got)) value += n * price(id);
+    return { got, coins, sales, mins, value, swaps, supply };
+  }
+  function render(){
+    if (!L) return;
+    buildCanon();
+    const all = { got: {}, coins: 0, sales: 0, value: 0 };
+    let html = `<table style="width:100%;border-collapse:collapse"><tr style="color:var(--dim);text-align:right"><th style="text-align:left">Makine</th><th>Süre</th><th>Toplanan Noah</th><th>Eşya değeri</th><th>Toplam</th><th>Saatlik</th><th>Satış (ayrı)</th></tr>`;
+    for (const p of L.per.sort((a, b) => a.c.m.name.localeCompare(b.c.m.name, "tr", { numeric: true }))) {
+      const st = stats(p.rows); p.st = st;
+      for (const [id, n] of Object.entries(st.got)) all.got[id] = (all.got[id] || 0) + n;
+      all.coins += st.coins; all.sales += st.sales; all.value += st.value;
+      const total = st.coins + st.value, h = st.mins / 60;
+      html += `<tr style="text-align:right;border-top:1px solid var(--line)"><td style="text-align:left">${p.c.m.name}${p.err ? " (bağlanamadı)" : ""}${st.swaps ? ` <span title="karakter değişimi: o dakikalar sayılmadı" style="color:var(--dim)">(${st.swaps} değişim)</span>` : ""}${st.supply ? ` <span title="tedarik modu ya da bir anda 5+ göz değişti: o dakikalar sayılmadı" style="color:var(--dim)">(${st.supply} dk tedarik)</span>` : ""}</td><td>${h ? h.toFixed(1) + " sa" : "–"}</td><td>${fmt(st.coins)}</td><td>${fmt(st.value)}</td><td><b>${fmt(total)}</b></td><td>${h > 0.2 ? fmt(total / h) : "–"}</td><td>${st.sales ? fmt(st.sales) : ""}</td></tr>`;
+    }
+    html += `<tr style="text-align:right;border-top:2px solid var(--line)"><td style="text-align:left"><b>Hepsi</b></td><td></td><td>${fmt(all.coins)}</td><td>${fmt(all.value)}</td><td><b>${fmt(all.coins + all.value)}</b></td><td></td><td>${all.sales ? fmt(all.sales) : ""}</td></tr></table>`;
+    // şu an üzerlerinde: her makinenin son kaydı (Noah + değeri girilmiş eşyalar)
+    const price = id => (L.labels[id] && L.labels[id].name !== NOT_ITEM && +L.labels[id].price) || 0;
+    // ⭐ takip edilen eşyalar: her biri ayrı sütun (adet)
+    const trk = [...new Set(Object.keys(L.labels).map(C))].filter(id => flag(id, "track") && !ignored(id))
+      .sort((a, b) => (L.labels[a].name || "").localeCompare(L.labels[b].name || "", "tr"));
+    const trkHead = trk.map(id => `<th title="${(L.labels[id].name || "").replace(/"/g, "")}">${L.icons[id] ? `<img src="${iconURL(L.icons[id].src, id)}" width="18" height="18" style="vertical-align:middle"> ` : ""}${(L.labels[id].name || "").replace(/[<>&]/g, "")}</th>`).join("");
+    const trkTot = {};
+    let nowHtml = `<table style="width:100%;border-collapse:collapse;margin-bottom:10px"><tr style="color:var(--dim);text-align:right"><th style="text-align:left">Şu an üzerlerinde</th><th>Noah</th><th>Eşya değeri</th><th>Toplam</th>${trkHead}<th style="text-align:left;padding-left:10px">Değerli eşyalar</th></tr>`;
+    let tN = 0, tV = 0, any = false;
+    for (const p of L.per) {
+      const last = p.rows.length ? p.rows.reduce((a, b) => (b.t > a.t ? b : a)) : null;
+      if (!last) continue;
+      any = true;
+      const cnt = {};
+      for (const sl of last.s || []) if (sl) { const k = C(sl[0]); cnt[k] = (cnt[k] || 0) + Math.max(1, sl[1]); }
+      let v = 0; const items = [];
+      for (const [id, n] of Object.entries(cnt)) { const pr = price(id); if (pr > 0) { v += n * pr; items.push({ id, n, v: n * pr }); } }
+      items.sort((a, b) => b.v - a.v);
+      const noah = last.noah >= 0 ? last.noah : 0;
+      tN += noah; tV += v;
+      const ago = Math.round((Date.now() / 1000 - last.t) / 60);
+      const its = items.map(i => `<span title="${(L.labels[i.id].name || "").replace(/"/g, "")}: ${i.n} × ${fmt(price(i.id))} = ${fmt(i.v)}" style="display:inline-flex;align-items:center;gap:2px;margin-right:6px">${L.icons[i.id] ? `<img src="${iconURL(L.icons[i.id].src, i.id)}" width="20" height="20">` : ""}${i.n}</span>`).join("");
+      nowHtml += `<tr style="text-align:right;border-top:1px solid var(--line)"><td style="text-align:left">${p.c.m.name} <span style="color:var(--dim)" title="son çanta kaydı">${ago <= 1 ? "şimdi" : ago + " dk önce"}</span></td><td>${last.noah >= 0 ? fmt(noah) : "?"}</td><td>${fmt(v)}</td><td><b>${fmt(noah + v)}</b></td>${trk.map(id => { trkTot[id] = (trkTot[id] || 0) + (cnt[id] || 0); return `<td>${cnt[id] || ""}</td>`; }).join("")}<td style="text-align:left;padding-left:10px">${its}</td></tr>`;
+    }
+    nowHtml += `<tr style="text-align:right;border-top:2px solid var(--line)"><td style="text-align:left"><b>Hepsi</b></td><td>${fmt(tN)}</td><td>${fmt(tV)}</td><td><b>${fmt(tN + tV)}</b></td>${trk.map(id => `<td><b>${fmt(trkTot[id] || 0)}</b></td>`).join("")}<td></td></tr></table>`;
+    $("lootSum").innerHTML = (any ? nowHtml : "") + html;
+    // ---- Üstteki sade özet: şu an üzerlerindeki para + son 24 saatte düşenler
+    const nm = id => ((L.labels[id] && L.labels[id].name) || "").trim();
+    const consumable = id => /^(bus|bes|pot)\b|^potion\b/i.test(nm(id)); // tüketilenler: paraya katılmaz
+    const esc = s => String(s).replace(/[<>&"]/g, ch => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[ch]);
+    // adet sütunları: bus / bes / pot her zaman, ayrıca ⭐ işaretlenen eşyalar (aynı adlı simgeler birleşir)
+    const colKey = k => (consumable(k) || flag(k, "track")) && !ignored(k) ? (nm(k).toLowerCase() || k) : "";
+    const lastOf = p => { const rr = p.rows24 && p.rows24.length ? p.rows24 : p.rows; return rr.length ? rr.reduce((a, b) => (b.t > a.t ? b : a)) : null; };
+    const cols = {}; // anahtar -> { id (simge), name }
+    for (const p of L.per) { const last = lastOf(p); for (const sl of (last && last.s) || []) if (sl) { const k = C(sl[0]), ck = colKey(k); if (ck && !cols[ck]) cols[ck] = { id: k, name: nm(k) }; } }
+    for (const k of new Set(Object.keys(L.labels).map(C))) { const ck = colKey(k); if (ck && flag(k, "track") && !cols[ck]) cols[ck] = { id: k, name: nm(k) }; }
+    const colOrder = Object.keys(cols).sort((a, b) => (consumable(cols[b].id) - consumable(cols[a].id)) || a.localeCompare(b, "tr"));
+    const colHead = colOrder.map(ck => `<th title="${esc(cols[ck].name || "isimsiz")} (adet)">${L.icons[cols[ck].id] ? `<img src="${iconURL(L.icons[cols[ck].id].src, cols[ck].id)}" width="22" height="22" style="vertical-align:middle"> ` : ""}${esc(cols[ck].name || "?")}</th>`).join("");
+    const colTot = {};
+    let top = `<table style="width:100%;border-collapse:collapse;font-size:15px"><tr style="color:var(--dim);text-align:right"><th style="text-align:left">💰 Şu an üzerlerinde</th><th>Noah</th><th title="değer girilmiş eşyalar; bus, bes, pot hariç">Eşya</th><th>Toplam</th>${colHead}</tr>`;
+    let sN = 0, sV = 0, anyTop = false;
+    const got24 = {}, gotBy = {};
+    for (const p of L.per) {
+      const last = lastOf(p);
+      if (last) {
+        anyTop = true;
+        let v = 0; const cnt = {};
+        for (const sl of last.s || []) if (sl) {
+          const k = C(sl[0]), n = Math.max(1, sl[1]), ck = colKey(k);
+          if (ck) cnt[ck] = (cnt[ck] || 0) + n;
+          if (!consumable(k)) v += n * price(k);
+        }
+        const noah = last.noah >= 0 ? last.noah : 0;
+        sN += noah; sV += v;
+        const ago = Math.round((Date.now() / 1000 - last.t) / 60);
+        top += `<tr style="text-align:right;border-top:1px solid var(--line)"><td style="text-align:left">${esc(p.c.m.name)}${ago > 2 ? ` <span style="color:var(--dim);font-size:12px">${ago < 120 ? ago + " dk önce" : Math.round(ago / 60) + " sa önce"}</span>` : ""}</td><td>${last.noah >= 0 ? fmt(noah) : "?"}</td><td>${v ? fmt(v) : "–"}</td><td><b>${fmt(noah + v)}</b></td>${colOrder.map(ck => { colTot[ck] = (colTot[ck] || 0) + (cnt[ck] || 0); return `<td>${cnt[ck] || "–"}</td>`; }).join("")}</tr>`;
+      }
+      const st24 = stats(p.rows24 || []);
+      for (const [id, n] of Object.entries(st24.got)) {
+        if (n <= 0 || ignored(id) || flag(id, "hide")) continue;
+        got24[id] = (got24[id] || 0) + n;
+        (gotBy[id] = gotBy[id] || {})[p.c.m.name] = ((gotBy[id] || {})[p.c.m.name] || 0) + n;
+      }
+    }
+    top += `<tr style="text-align:right;border-top:2px solid var(--line)"><td style="text-align:left"><b>Hepsi</b></td><td>${fmt(sN)}</td><td>${sV ? fmt(sV) : "–"}</td><td><b>${fmt(sN + sV)}</b></td>${colOrder.map(ck => `<td><b>${colTot[ck] || 0}</b></td>`).join("")}</tr></table>`
+      + `<div style="color:var(--dim);font-size:12px;margin-top:4px">Başka bir eşyanın da adedini görmek için aşağıdaki listede yanındaki ☆ işaretine bas (⭐ olur).</div>`;
+    const list24 = Object.entries(got24).map(([id, n]) => ({ id, n, v: n * price(id) })).sort((a, b) => b.v - a.v || b.n - a.n);
+    const drops24 = list24.map(g => {
+      const by = Object.entries(gotBy[g.id] || {}).sort((a, b) => a[0].localeCompare(b[0], "tr", { numeric: true })).map(([m, n]) => esc(m) + (n > 1 ? " ×" + n : "")).join(", ");
+      return `<div style="display:flex;align-items:center;gap:8px;padding:4px 0;border-top:1px solid var(--line)">${L.icons[g.id] ? `<img src="${iconURL(L.icons[g.id].src, g.id)}" width="36" height="36">` : `<span style="width:36px"></span>`}<b style="min-width:28px;text-align:right">${g.n}</b><span style="flex:1">${nm(g.id) ? esc(nm(g.id)) : "<i style='color:var(--dim)'>isimsiz</i>"}${g.v ? ` <span style="color:var(--dim)">· ${fmt(g.v)}</span>` : ""}</span><span style="color:var(--dim);font-size:12px">${by}</span></div>`;
+    }).join("");
+    $("lootTop").innerHTML = (anyTop ? top : "")
+      + `<h4 style="margin:16px 0 4px">📦 Son 24 saatte düşenler <span style="font-weight:400;color:var(--dim);font-size:12px">(🙈 gizlenenler hariç)</span></h4>`
+      + `<div style="max-width:760px">${drops24 || "<span style='color:var(--dim)'>Son 24 saatte drop yok.</span>"}</div>`;
+    $("lootMsg").textContent = `${L.day} · dakikada bir kaydediliyor. Toplanan Noah = yerden alınan; NPC satışından gelen Noah "Satış" sütununda ayrı. Eşya değeri = gelen eşya × girdiğin değer.`;
+    // gelen eşyalar
+    const got = Object.entries(all.got).filter(([id]) => !ignored(id)).map(([id, n]) => ({ id, n, lb: L.labels[id], v: n * ((L.labels[id] && +L.labels[id].price) || 0) })).sort((a, b) => b.v - a.v || b.n - a.n);
+    const gotHtml = list => list.map(g => `<span title="${g.lb ? g.lb.name : "isimsiz"}" style="display:inline-flex;align-items:center;gap:4px;margin:2px 8px 2px 0">${L.icons[g.id] ? `<img src="${iconURL(L.icons[g.id].src, g.id)}" width="28" height="28">` : ""}<b>${g.n}</b> ${g.lb ? g.lb.name : "<i>isimsiz</i>"}${g.v ? " · " + fmt(g.v) : ""}</span>`).join("");
+    const shown = got.filter(g => !flag(g.id, "hide")), hid = got.filter(g => flag(g.id, "hide"));
+    $("lootGot").innerHTML = (shown.length ? gotHtml(shown) : got.length ? "" : "Henüz yok (ilk kayıttan bir dakika sonra başlar).")
+      + (hid.length ? `<div style="opacity:.7;margin-top:4px;font-size:12px">🙈 Gizlenenler: ${gotHtml(hid)}</div>` : "");
+    // ⭐ takip edilen eşyalar: makine makine kaç tane düştü, şu an kaç tane var
+    const tracked = [...new Set(Object.keys(L.labels).map(C))].filter(id => flag(id, "track") && !ignored(id))
+      .sort((a, b) => (L.labels[a].name || "").localeCompare(L.labels[b].name || "", "tr"));
+    let th = "";
+    if (tracked.length) {
+      const ms = L.per.filter(p => p.st);
+      const onHand = {};
+      for (const p of ms) {
+        const last = p.rows.length ? p.rows.reduce((a, b) => (b.t > a.t ? b : a)) : null;
+        for (const sl of (last && last.s) || []) if (sl) { const k = C(sl[0]); (onHand[k] = onHand[k] || {})[p.c.m.name] = ((onHand[k] || {})[p.c.m.name] || 0) + Math.max(1, sl[1]); }
+      }
+      th = `<table id="trkTable" style="width:100%;border-collapse:collapse;margin-top:8px"><tr style="color:var(--dim);text-align:right"><th style="text-align:left" title="İsmi değiştirirsen bu eşyanın bütün simgeleri yeniden adlanır. Başka bir eşyanın ismini yazarsan ikisi birleşir.">⭐ Takip edilenler (isim / değer düzenlenebilir)</th><th style="text-align:left;padding-left:8px">Düşen (makine: adet)</th><th>Toplam düşen</th><th>Şu an üzerlerinde</th></tr>`;
+      for (const id of tracked) {
+        const per = ms.map(p => [p.c.m.name, p.st.got[id] || 0]).filter(x => x[1] > 0);
+        const sum = per.reduce((a, x) => a + x[1], 0);
+        const oh = Object.values(onHand[id] || {}).reduce((a, x) => a + x, 0);
+        const ohTitle = Object.entries(onHand[id] || {}).map(([m, n]) => m + ": " + n).join(", ");
+        const nm = ((L.labels[id] && L.labels[id].name) || "isimsiz").replace(/[<>&]/g, "");
+        const members = Object.keys(L.labels).filter(i => C(i) === id && L.labels[i].name);
+        const prices = [...new Set(members.map(i => +L.labels[i].price || 0))];
+        const pr0 = Math.max(0, ...prices);
+        th += `<tr style="text-align:right;border-top:1px solid var(--line)"><td style="text-align:left;white-space:nowrap">${L.icons[id] ? `<img src="${iconURL(L.icons[id].src, id)}" width="22" height="22" style="vertical-align:middle"> ` : ""}<input class="trkName" data-id="${id}" value="${nm.replace(/"/g, "&quot;")}" style="width:150px"> <input class="trkPrice" data-id="${id}" value="${pr0 ? pr0.toLocaleString("tr-TR") : ""}" placeholder="değer" style="width:90px${prices.length > 1 ? ";border-color:var(--warn)" : ""}" inputmode="numeric" title="${prices.length > 1 ? "Simgelerde farklı değerler var: " + prices.map(x => x.toLocaleString("tr-TR")).join(" / ") + " — kaydedince hepsi bu olur" : "Değer (Noah)"}"> <span style="color:var(--dim);font-size:11px" title="bu isimdeki simge sayısı">${members.length} simge</span></td><td style="text-align:left;padding-left:8px">${per.map(x => x[0] + ": " + x[1]).join(", ") || "–"}</td><td><b>${sum}</b></td><td title="${ohTitle}">${oh}</td></tr>`;
+      }
+      th += `</table>`;
+    }
+    $("lootGot").innerHTML += th;
+    // ⭐ tablosunda isim/değer düzenleme: o eşyanın bütün simgelerine uygulanır
+    const groupSave = id => {
+      const t = $("trkTable"); if (!t) return;
+      const name = t.querySelector(`.trkName[data-id="${id}"]`).value.trim();
+      const price = +t.querySelector(`.trkPrice[data-id="${id}"]`).value.replace(/[^\d]/g, "") || 0;
+      if (!name) return;
+      const now = Date.now(), upd = {};
+      for (const i of Object.keys(L.labels)) {
+        if (C(i) !== id || !L.labels[i].name) continue;
+        const lb = { ...L.labels[i], name, price, t: now, by: me() };
+        if (flag(id, "track")) lb.track = true;
+        upd[i] = lb; L.labels[i] = lb;
+      }
+      for (const c of conns) fetch(apiBase(c.m) + "/loot/labels", { method: "POST", headers: { "X-Uplaj-Token": c.m.token, "Content-Type": "application/json" }, body: JSON.stringify(upd) }).catch(() => {});
+      mergeLootDB({}, upd); renderDrops(); render();
+    };
+    document.querySelectorAll("#trkTable .trkName, #trkTable .trkPrice").forEach(el => { el.onchange = () => groupSave(el.dataset.id); });
+    // etiketleme
+    const onlyNew = $("lootOnlyNew").checked;
+    const ids = Object.keys(L.icons).filter(id => !ignored(id) && (!onlyNew || !(L.labels[id] && L.labels[id].name))).sort((a, b) => (L.icons[b].seen || 0) - (L.icons[a].seen || 0));
+    const box = $("lootIcons"); box.innerHTML = "";
+    for (const id of ids) {
+      const lb = L.labels[id] || {};
+      const d = document.createElement("div");
+      d.style.cssText = "display:flex;gap:6px;align-items:center;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:4px";
+      const tc = L.tips[id];
+      d.innerHTML = `<img src="${iconURL(L.icons[id].src, id)}" width="40" height="40" style="flex:none${tc ? ";cursor:zoom-in;outline:2px solid var(--acc)" : ""}" title="${tc ? "tıkla: eşya bilgi kutusu (ad, satış fiyatı)" : "bilgi kutusu yok: NPC'de imleci bu eşyanın üstüne getir"}"><input placeholder="isim" style="flex:1;min-width:110px"><input placeholder="değer (Noah)" style="width:90px" inputmode="numeric"><button class="track" style="flex:none;padding:2px 6px"></button><button class="hide" style="flex:none;padding:2px 6px"></button><button class="notitem" title="Bu bir eşya değil (yazı, pencere parçası…): listeden ve hesaptan çıkar" style="flex:none;padding:2px 6px">✕</button>`;
+      if (tc) d.querySelector("img").onclick = () => { const v = $("lootTip"); v.src = apiBase(tc.m) + "/loot/tip?id=" + id + "&token=" + encodeURIComponent(tc.m.token); v.style.display = "block"; };
+      const [nm, pr] = d.querySelectorAll("input");
+      d.querySelector(".notitem").onclick = () => { nm.value = NOT_ITEM; pr.value = ""; save(); d.remove(); };
+      let hide = !!lb.hide, track = !!lb.track;
+      const tb = d.querySelector(".track");
+      const showTrack = () => { tb.textContent = track ? "⭐" : "☆"; tb.title = track ? "Takip ediliyor: Kazanç'ta '⭐ Takip edilenler' tablosunda kaç tane düştüğü ve üzerlerinde kaç tane olduğu görünür. Tıkla: bırak" : "Tıkla: bu eşyayı özellikle say (⭐ Takip edilenler tablosu)"; };
+      tb.onclick = () => { track = !track; showTrack(); save(); };
+      showTrack();
+      const hb = d.querySelector(".hide");
+      const showHide = () => { hb.textContent = hide ? "🙈" : "👁"; hb.title = hide ? "Gizli: listelerde görünmez, sayısı 'gizlenenler' satırında. Tıkla: göster" : "Tıkla: gizle (ör. pot) — listelerden çıkar ama kaç tane geldiği ayrıca görünür"; d.style.opacity = hide ? .55 : 1; };
+      hb.onclick = () => { hide = !hide; showHide(); save(); };
+      showHide();
+      nm.value = lb.name || ""; pr.value = lb.price ? lb.price.toLocaleString("tr-TR") : "";
+      // isimsizse ve isimli bir simgeye benziyorsa: öneri (çok benziyorsa zaten o sayılıyor)
+      const nr = !lb.name && L.near && L.near[id];
+      if (nr && nr.d <= SIM_SUGGEST) {
+        const src = L.labels[nr.id], auto = nr.d <= SIM_AUTO;
+        nm.placeholder = "≈ " + src.name + (auto ? " (otomatik sayılıyor)" : "?");
+        const sb = document.createElement("button");
+        sb.textContent = "≈"; sb.style.cssText = "flex:none;padding:2px 6px" + (auto ? "" : ";color:var(--warn)");
+        sb.title = (auto ? "Çok benziyor, zaten '" + src.name + "' olarak sayılıyor. " : "Benziyor: '" + src.name + "' olabilir. ") + "Tıkla: bu ismi ve değeri ver";
+        sb.onclick = () => { nm.value = src.name; pr.value = src.price ? (+src.price).toLocaleString("tr-TR") : ""; save(); };
+        nm.after(sb);
+      }
+      const save = () => {
+        const label = { name: nm.value.trim(), price: +pr.value.replace(/[^\d]/g, "") || 0, t: Date.now(), by: me() };
+        if (hide) label.hide = true;
+        if (track) label.track = true;
+        L.labels[id] = label;
+        mergeLootDB({}, { [id]: label }); renderDrops();
+        for (const c of conns) fetch(apiBase(c.m) + "/loot/labels", { method: "POST", headers: { "X-Uplaj-Token": c.m.token, "Content-Type": "application/json" }, body: JSON.stringify({ [id]: label }) }).catch(() => {});
+        renderSoon();
+      };
+      nm.onchange = save; pr.onchange = save;
+      box.appendChild(d);
+    }
+    if (!ids.length) box.innerHTML = `<div style="color:var(--dim)">${onlyNew ? "İsimsiz eşya kalmadı." : "Henüz simge yok."}</div>`;
+  }
+  let rt = null; const renderSoon = () => { clearTimeout(rt); rt = setTimeout(() => { const a = document.activeElement; if (!a || !$("lootIcons").contains(a)) render(); }, 800); };
+  $("lootBtn").onclick = () => { stopCapture(); $("lootDlg").showModal(); load(); };
+  // açıkken dakikada bir yenile (isim/değer yazarken değil)
+  setInterval(() => { const a = document.activeElement; if ($("lootDlg").open && !(a && ($("lootIcons").contains(a) || $("lootGot").contains(a)))) load(); }, 60000);
+  $("lootClose").onclick = () => $("lootDlg").close();
+  $("lootReload").onclick = load;
+  $("lootDay").onchange = load;
+  $("lootOnlyNew").onchange = render;
+})();
 
 // ---------- Pazar: makinelerin pazar turlarından gelen Sell/Buy fiyatları
 (() => {
