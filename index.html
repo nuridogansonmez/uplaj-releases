@@ -122,6 +122,9 @@
   <button id="add" class="primary">+ Makine</button>
   <button id="takeAll">Hepsini al</button>
   <button id="releaseAll">Hepsini bırak</button>
+  <button id="manAll" title="Bütün makinelerde 'Elle oyna'yı aç: program hiçbir şeye dokunmaz (satış, PT, Genie, pot…)">✋ Hepsi elle</button>
+  <button id="autoAll" title="Bütün makinelerde 'Elle oyna'yı kapat: program kaldığı yerden devam eder">🤖 Hepsi oto</button>
+  <button id="fixAll" title="Oto satışı açık bütün makineleri satışa gönder: Town → (Halber'liler önce tamir) → satış → slota dönüş. Boss sonrası hepsi ölünce üstlerini boşaltmak için.">🔧 Hepsi tamir+sat</button>
   <span class="sp"></span>
   <select id="mode" title="Fare modu"><option value="abs">Fare: ekrandaki nokta</option><option value="rel">Fare: kilitli (kamera)</option></select>
   <label class="chk"><input type="checkbox" id="cmdctrl"> Cmd = Ctrl</label>
@@ -360,7 +363,7 @@ const ITEMS = [
 const WEIGHT_SHOW = 200, WEIGHT_WARN = 100; // kalan ağırlık: panelde göster / sesli uyar
 const BAG_WARN = 3; // bu kadar boş göz kalınca uyar
 // Uyarı türlerini aç/kapat (bu tarayıcıda saklanır). Kapalı tür: ses yok, başlıkta işaret yok.
-const ALERT_KINDS = [["death", "Ölüm / DC (ses)"], ["bag", "Çanta doluyor 🎒"], ["items", "Hammer / Genie / Wolf 🔨🧞🐺"], ["weight", "Ağırlık ⚖"], ["ks", "KS şüphesi ⚠KS"], ["dmg", "Ortalama vuruş ⚔ (son 5 dk)"], ["drops", "Canlı drop listesi (sağ alt)"], ["coin", "Coin / saat 💰 (Item sekmesi)"]];
+const ALERT_KINDS = [["death", "Ölüm / DC (ses)"], ["bag", "Çanta doluyor 🎒"], ["items", "Hammer / Genie / Wolf 🔨🧞🐺"], ["weight", "Ağırlık ⚖"], ["ks", "KS şüphesi ⚠KS"], ["dmg", "Ortalama vuruş ⚔ (son 5 dk)"], ["coin", "Coin / saat 💰 (Item sekmesi)"]];
 const alertOn = k => (store.get("uplaj.alerts", {}) || {})[k] !== false;
 // makineye özel KS kapatma (ör. laptop: yanlış uyarı veriyor). Varsayılan: laptop kapalı.
 const ksOff = name => { const m = store.get("uplaj.ksOff", null); return m ? !!m[name] : /laptop/i.test(name); };
@@ -1312,6 +1315,32 @@ document.addEventListener("keyup", e => {
 // ---------- Üst butonlar
 $("takeAll").onclick = () => conns.forEach(c => c.take());
 $("releaseAll").onclick = () => { stopCapture(); conns.forEach(c => c.release()); };
+// Elle oyna: hepsinde aç / kapat
+async function allCall(path, filter){
+  const out = await Promise.all(conns.map(async c => {
+    const H = { "X-Uplaj-Token": c.m.token };
+    try {
+      if (filter) {
+        const st = await (await fetch(apiBase(c.m) + "/stash/status", { headers: H, signal: AbortSignal.timeout(8000) })).json();
+        const why = filter(st);
+        if (why) return c.m.name + ": " + why;
+      }
+      const r = await fetch(apiBase(c.m) + path, { method: "POST", headers: H, signal: AbortSignal.timeout(8000) });
+      return r.ok ? "" : c.m.name + ": " + ((await r.text()).trim() || r.status);
+    } catch (e) { return c.m.name + ": bağlanamadı"; }
+  }));
+  return out.filter(Boolean);
+}
+$("manAll").onclick = async () => {
+  if (!confirm("Bütün makinelerde 'Elle oyna' açılsın mı? Program satış, PT, Genie, pot gibi hiçbir şeye dokunmaz.")) return;
+  const bad = await allCall("/manual?on=1"); if (bad.length) alert("Açılamadı:\n" + bad.join("\n"));
+};
+$("autoAll").onclick = async () => { const bad = await allCall("/manual?on=0"); if (bad.length) alert("Kapatılamadı:\n" + bad.join("\n")); };
+$("fixAll").onclick = async () => {
+  if (!confirm("Oto satışı açık bütün makineler satışa gitsin mi?\nTown → Halber'liler önce tamir → satış → slota dönüş (bekçiler Ruber'de satar).")) return;
+  const skip = await allCall("/stash/sell?step=all", st => !st.sell ? "oto satış kapalı, gönderilmedi" : st.manual ? "elle oyna açık, gönderilmedi" : st.running ? "zaten bir iş yapıyor, gönderilmedi" : "");
+  alert(skip.length ? "Gönderildi. Gönderilmeyenler:\n" + skip.join("\n") : "Hepsi satışa gönderildi.");
+};
 $("share").onclick = () => {
   const code = btoa(unescape(encodeURIComponent(JSON.stringify(machines.map(({name,url,token,otp,off}) => ({name,url,token,otp: otp || "", off: off || [], otpUrl: store.get("uplaj.otpUrl", "")}))))));
   const input = prompt("Bu kodu ortağına gönder. Ortağın kendi panelinde 'Liste'ye basıp bu kutuya yapıştırınca bütün makineler eklenir.\n\nBaşkasından kod aldıysan buraya yapıştırıp Tamam'a bas:", code);
@@ -1452,7 +1481,6 @@ $("updFile").onchange = async () => {
 rebuild();
 if (!machines.length && location.protocol.startsWith("http") && !location.hostname.endsWith("github.io")) openDialog(null);
 </script>
-<div id="drops"><div class="dh" title="tıkla: küçült / büyüt">🎁 Son düşenler <span class="dc" style="color:var(--dim);font-weight:400"></span></div><div class="dl"></div></div>
 <script>
 // ---------- Canlı drop listesi (makineler son 30 dakikada çantaya gelenleri gönderir)
 let DROP_LABELS = {}, dropLabelsAt = 0;
@@ -1518,7 +1546,6 @@ function renderDrops(){
     return `<div><b style="flex:none">${d.c.m.name.replace(/[<>&]/g, "")}</b><img src="${apiBase(d.c.m)}/loot/icon?id=${d.id}&token=${encodeURIComponent(d.c.m.token)}"><span class="nm" title="${nm}">+${d.n} ${nm}${d.lb && d.lb.by === "oto" ? ' <i style="color:var(--dim)">(oto)</i>' : ""}${v}</span><span class="tm">${ago ? ago + " dk" : "şimdi"}</span></div>`;
   }).join("");
 }
-$("drops").querySelector(".dh").onclick = () => $("drops").classList.toggle("min");
 setInterval(renderDrops, 60000);
 
 // ---------- Kazanç: makinelerin dakikalık çanta kaydından hesap
@@ -1729,9 +1756,7 @@ setInterval(renderDrops, 60000);
       const by = Object.entries(gotBy[g.id] || {}).sort((a, b) => a[0].localeCompare(b[0], "tr", { numeric: true })).map(([m, n]) => esc(m) + (n > 1 ? " ×" + n : "")).join(", ");
       return `<div style="display:flex;align-items:center;gap:8px;padding:4px 0;border-top:1px solid var(--line)">${L.icons[g.id] ? `<img src="${iconURL(L.icons[g.id].src, g.id)}" width="36" height="36">` : `<span style="width:36px"></span>`}<b style="min-width:28px;text-align:right">${g.n}</b><span style="flex:1">${nm(g.id) ? esc(nm(g.id)) : "<i style='color:var(--dim)'>isimsiz</i>"}${g.v ? ` <span style="color:var(--dim)">· ${fmt(g.v)}</span>` : ""}</span><span style="color:var(--dim);font-size:12px">${by}</span></div>`;
     }).join("");
-    $("lootTop").innerHTML = (anyTop ? top : "")
-      + `<h4 style="margin:16px 0 4px">📦 Son 24 saatte düşenler <span style="font-weight:400;color:var(--dim);font-size:12px">(🙈 gizlenenler hariç)</span></h4>`
-      + `<div style="max-width:760px">${drops24 || "<span style='color:var(--dim)'>Son 24 saatte drop yok.</span>"}</div>`;
+    $("lootTop").innerHTML = anyTop ? top : "";
     $("lootMsg").textContent = `${L.day} · dakikada bir kaydediliyor. Toplanan Noah = yerden alınan; NPC satışından gelen Noah "Satış" sütununda ayrı. Eşya değeri = gelen eşya × girdiğin değer.`;
     // gelen eşyalar
     const got = Object.entries(all.got).filter(([id]) => !ignored(id)).map(([id, n]) => ({ id, n, lb: L.labels[id], v: n * ((L.labels[id] && +L.labels[id].price) || 0) })).sort((a, b) => b.v - a.v || b.n - a.n);
