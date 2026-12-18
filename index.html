@@ -147,6 +147,7 @@
   <button id="manAll" title="Bütün makinelerde 'Elle oyna'yı aç: program hiçbir şeye dokunmaz (satış, PT, Genie, pot…)">✋ Hepsi elle</button>
   <button id="autoAll" title="Bütün makinelerde 'Elle oyna'yı kapat: program kaldığı yerden devam eder">🤖 Hepsi oto</button>
   <button id="fixAll" title="Oto satışı açık bütün makineleri satışa gönder: Town → (Halber'liler önce tamir) → satış → slota dönüş. Boss sonrası hepsi ölünce üstlerini boşaltmak için.">🔧 Hepsi tamir+sat</button>
+  <button id="buyBtn" title="Potion of Soul alış pazarı: fiyat, adet, eşik; başlat / durdur">🧪 Pot pazarı</button>
   <input type="file" id="updFile" accept=".exe" hidden>
 </header>
 <div id="hint">
@@ -221,6 +222,33 @@
     <div id="ptAutoSt" style="font-size:12px;line-height:1.6"></div>
   </div>
   <pre id="ptLog" style="margin-top:10px;max-height:300px;overflow:auto;font-size:12px;white-space:pre-wrap;background:#0003;padding:8px;border-radius:6px"></pre>
+</dialog>
+<dialog id="buyDlg" style="width:min(560px,96vw);max-height:90vh;overflow:auto">
+  <div style="display:flex;gap:8px;align-items:center">
+    <h3 style="margin:0;flex:1">🧪 Pot pazarı</h3>
+    <select id="buyM" aria-label="Makine"></select>
+    <button id="buyClose">Kapat</button>
+  </div>
+  <div id="buySt" style="margin:12px 0 4px;font-weight:600">…</div>
+  <div id="buyCnt" style="color:var(--dim)"></div>
+  <div id="buyFix" style="display:none;margin-top:6px;color:var(--dim)">Oyunda pazar kapalıysa: <button id="buyNotOpen" title="Pazarı elle kapattıysan bot bunu bilmez; bununla düzelir ve bot açıkken pazarı yeniden kurar">Pazar aslında kapalı</button></div>
+  <form id="buyForm" novalidate>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:0 10px">
+      <div><label for="buyPrice">Fiyat (coin)</label><input id="buyPrice" inputmode="numeric" autocomplete="off"></div>
+      <div><label for="buyQty">Adet</label><input id="buyQty" inputmode="numeric" autocomplete="off"></div>
+      <div><label for="buyMin">Bankaya at (pot)</label><input id="buyMin" inputmode="numeric" autocomplete="off" title="Çantada bu kadar pot olunca bankaya atıp pazarı yeniden kurar. 0: sadece adet dolunca"></div>
+      <div><label for="buyMax">Banka sınırı</label><input id="buyMax" inputmode="numeric" autocomplete="off"></div>
+    </div>
+    <div id="buySum" style="color:var(--dim);margin-top:8px"></div>
+    <div id="buyErr" role="alert" style="color:#ff5a5a;min-height:1.3em;margin-top:4px"></div>
+    <div class="row" style="flex-wrap:wrap;margin-top:6px">
+      <button type="submit" id="buySave">Kaydet</button>
+      <button type="button" id="buyCycle" title="Pazarı kapatır, potları bankaya atar, pazarı kayıtlı fiyatla yeniden kurar">Yeniden kur</button>
+      <button type="button" id="buyStop">Durdur</button>
+      <button type="button" id="buyGo" class="primary">Başlat</button>
+    </div>
+  </form>
+  <pre id="buyLog" style="margin:12px 0 0;max-height:180px;overflow:auto;font:12px ui-monospace, Menlo, monospace;color:var(--dim);white-space:pre-wrap"></pre>
 </dialog>
 <dialog id="mktDlg" style="width:min(1250px,97vw);max-height:92vh;overflow:auto">
   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
@@ -2578,6 +2606,105 @@ setInterval(renderDrops, 60000);
   $("upgStop").onclick = async () => { const c = cur(); if (c) await api(c.m, "/upgrade/stop", { method: "POST" }); setTimeout(poll, 500); };
   $("upgReset").onclick = async () => { const c = cur(); if (c) await api(c.m, "/upgrade/status?reset=1", { method: "POST" }); poll(); };
   setInterval(() => { if ($("upgDlg").open) poll(); }, 2000);
+})();
+// ---------- Pot pazarı (Potion of Soul alış pazarı; /buy uçları)
+(() => {
+  const H = m => ({ "X-Uplaj-Token": m.token, "Content-Type": "application/json" });
+  const api = (m, p, opt = {}) => fetch(apiBase(m) + p, { ...opt, headers: H(m), signal: AbortSignal.timeout(8000) });
+  const cur = () => conns.find(c => String(c.m.id) === $("buyM").value);
+  const F = { price: $("buyPrice"), qty: $("buyQty"), min: $("buyMin"), bankMax: $("buyMax") };
+  const nf = n => Number(n).toLocaleString("tr-TR");
+  const ctl = ["buySave", "buyCycle", "buyStop", "buyGo", "buyNotOpen"];
+  let st = null, dirty = false, acting = false, saved = "";
+  const err = t => { $("buyErr").textContent = t || ""; };
+  // "3.500", "3 500" de kabul; rakam dışı bir şey varsa NaN
+  const num = el => { const t = el.value.replace(/[.,\s]/g, ""); return /^\d+$/.test(t) ? +t : NaN; };
+  function read(){
+    const v = {}; for (const k in F) v[k] = num(F[k]);
+    if (!(v.price >= 1)) return [null, "Fiyat 1 ya da daha büyük bir sayı olmalı."];
+    if (!(v.qty >= 1 && v.qty <= 9999)) return [null, "Adet 1 ile 9999 arasında olmalı."];
+    if (!(v.min >= 0 && v.min <= v.qty)) return [null, "Bankaya atma eşiği 0 ile adet arasında olmalı."];
+    if (!(v.bankMax >= 1 && v.bankMax <= 9999)) return [null, "Banka sınırı 1 ile 9999 arasında olmalı."];
+    return [v, ""];
+  }
+  function sum(){
+    const p = num(F.price), q = num(F.qty);
+    $("buySum").textContent = (p > 0 && q > 0 ? `Pazar dolarsa ${nf(p * q)} coin harcar.` : "") + (dirty ? " Değişiklik kaydedilmedi." : saved);
+  }
+  function draw(){
+    for (const id of ctl) $(id).disabled = !st || acting;
+    if (!st) { $("buyFix").style.display = "none"; return; }
+    $("buyGo").disabled = acting || st.on;
+    $("buyStop").disabled = acting || !(st.on || st.running);
+    $("buyCycle").disabled = acting || st.running;
+    $("buySt").textContent = (st.on ? "🟢 Bot açık" : "⚪ Bot kapalı") + (st.running ? " · ▶ iş sürüyor" : "") + " · pazar " + (st.vending ? "açık" : "kapalı");
+    $("buyCnt").textContent = "Çantada " + (st.pots >= 0 ? nf(st.pots) : "?") + " · bankada " + (st.bank >= 0 ? nf(st.bank) : "?") + " pot";
+    $("buyFix").style.display = st.vending && !st.running ? "" : "none";
+    if (!dirty) for (const k in F) if (document.activeElement !== F[k]) F[k].value = st[k] ?? "";
+    const L = $("buyLog"), end = L.scrollTop + L.clientHeight >= L.scrollHeight - 4;
+    L.textContent = (st.lines || []).join("\n"); if (end) L.scrollTop = L.scrollHeight;
+    sum();
+  }
+  async function poll(){
+    const c = cur(); if (!c || acting) return;
+    let s = null, msg = "";
+    try {
+      const r = await api(c.m, "/buy/status");
+      if (r.status === 404) msg = "Bu makinedeki ajanda pot pazarı yok (güncelle).";
+      else if (!r.ok) msg = "Durum okunamadı: " + ((await r.text()).trim() || r.status);
+      else s = await r.json();
+    } catch (e) { msg = "Bağlanılamadı."; }
+    if (c !== cur() || acting) return; // bu arada makine değişti ya da düğmeye basıldı
+    st = s; if (msg) $("buySt").textContent = msg, $("buyCnt").textContent = "", $("buyLog").textContent = "";
+    draw();
+  }
+  // path'e gönderir; başarılıysa true
+  async function send(path, body){
+    const c = cur(); if (!c) return false;
+    acting = true; err(""); draw();
+    let ok = false;
+    try {
+      const r = await api(c.m, path, { method: "POST", body: body && JSON.stringify(body) });
+      if (r.ok) { const s = await r.json(); if (c === cur()) st = s; ok = true; } else err(c.m.name + ": " + ((await r.text()).trim() || r.status));
+    } catch (e) { err(c.m.name + ": bağlanılamadı, işlem yapılmamış olabilir."); }
+    acting = false; draw(); return ok;
+  }
+  async function save(extra){
+    const [v, bad] = read(); if (bad) { err(bad); return false; }
+    const ok = await send("/buy/config", { ...v, ...extra });
+    if (ok) { dirty = false; draw(); }
+    return ok;
+  }
+  for (const k in F) F[k].oninput = () => { dirty = true; saved = ""; err(""); sum(); };
+  $("buyForm").onsubmit = async e => {
+    e.preventDefault(); const open = st && st.vending;
+    if (await save()) { saved = open ? " Kaydedildi. Açık pazar eski ayarla sürer; hemen geçmek için Yeniden kur." : " Kaydedildi."; sum(); }
+  };
+  $("buyGo").onclick = () => {
+    const c = cur(), [v, bad] = read(); if (!c) return; if (bad) { err(bad); return; }
+    if (confirm(`${c.m.name}: pot pazarı botu başlasın mı?\n${nf(v.qty)} pot × ${nf(v.price)} = ${nf(v.qty * v.price)} coin\nKarakter Moradon'da, Inn Hostess'in yanında olmalı.`)) save({ on: true });
+  };
+  $("buyStop").onclick = async () => { const run = st && st.running; if (await send("/buy/config", { on: false }) && run) await send("/buy/stop"); };
+  $("buyCycle").onclick = async () => {
+    const c = cur(); if (!c) return;
+    if (!confirm(c.m.name + ": pazar kapatılsın, potlar bankaya atılsın ve pazar yeniden kurulsun mu?")) return;
+    if (dirty && !await save()) return;
+    if (await send("/buy/run?step=cycle")) { saved = ""; sum(); }
+  };
+  $("buyNotOpen").onclick = () => send("/buy/config", { vending: false });
+  const reset = () => { st = null; dirty = false; saved = ""; err(""); for (const k in F) F[k].value = ""; $("buySt").textContent = "…"; $("buyCnt").textContent = $("buyLog").textContent = $("buySum").textContent = ""; draw(); poll(); };
+  $("buyM").onchange = () => { store.set("uplaj.buy.m", $("buyM").value); reset(); };
+  $("buyBtn").onclick = () => {
+    stopCapture();
+    const sel = $("buyM"), was = String(store.get("uplaj.buy.m", "") || "");
+    sel.replaceChildren(...conns.map(c => new Option(c.m.name, c.m.id)));
+    // ilk açılış: kvm3 (pot pazarını kuran makine)
+    const def = conns.find(c => /^https?:\/\/ko3\./.test(c.m.url));
+    if ([...sel.options].some(o => o.value === was)) sel.value = was; else if (def) sel.value = String(def.m.id);
+    $("buyDlg").showModal(); reset();
+  };
+  $("buyClose").onclick = () => $("buyDlg").close();
+  setInterval(() => { if ($("buyDlg").open) poll(); }, 3000);
 })();
 
 </script>
