@@ -78,6 +78,7 @@
   #alWrap { position:relative; display:inline-block; }
   .bar .b-supply.on { background:#f5a524; color:#000; border-color:#f5a524; }
   .bar .b-man.on { background:#f5a524; color:#000; border-color:#f5a524; }
+  .bar .b-dist.on { background:#2f80ed; color:#fff; border-color:#2f80ed; }
   #drops { position:fixed; right:10px; bottom:10px; z-index:40; width:290px; max-height:45vh; overflow:auto; background:var(--panel2); border:1px solid var(--line); border-radius:8px; box-shadow:0 6px 20px #0008; font-size:12px; display:none; }
   #drops.on { display:block; }
   #drops .dh { display:flex; align-items:center; gap:6px; padding:4px 8px; border-bottom:1px solid var(--line); font-weight:600; cursor:pointer; position:sticky; top:0; background:var(--panel2); }
@@ -610,7 +611,7 @@ class Conn {
       <div class="center">bağlanıyor…</div>
       <div class="bar"><span class="name"></span><span class="p-game pill" title="oyun / launcher durumu"></span><span class="p-bag pill" title="çantadaki boş göz (28'den)"></span><span class="p-items"></span><span class="p-conn pill">…</span><span class="p-esp pill">kart</span>
         <span class="p-own pill">kontrol</span><span class="p-rtt pill">– ms</span><span class="p-path pill" title="bağlantı yolu"></span><span class="p-ver pill" title="program sürümü"></span>
-        <span class="sp" style="flex:1"></span><button class="b-retry" style="display:none" title="Start'a kadar dene: 'bağlanamadı' gelince launcher'ı kapatıp yeniden açar; Start gelince durur">🔄</button><button class="b-man" title="Elle oyna: kapalı (program çalışıyor). Tıkla: aç">✋</button><button class="b-fix" title="Bu makineyi satışa gönder: Town → (Halber'liler önce tamir) → satış → slota dönüş">🔧</button><button class="b-supply" title="Tedarik: VIP'ten alma, satış, alışveriş yaparken bas. Açıkken çantadaki değişiklikler kazanç/drop sayılmaz. Bitince tekrar bas.">📦</button><button class="b-keys" title="Özel tuşlar: Alt+F4, Ctrl+Alt+Del, Görev Yöneticisi…">⌨</button><button class="b-otp" title="Bu makinedeki karakterin seed'ini kopyala ve OTP sitesini aç">OTP</button><button class="b-take">Kontrolü al</button><button class="b-edit" title="Düzenle">⚙</button></div>
+        <span class="sp" style="flex:1"></span><button class="b-retry" style="display:none" title="Start'a kadar dene: 'bağlanamadı' gelince launcher'ı kapatıp yeniden açar; Start gelince durur">🔄</button><button class="b-man" title="Elle oyna: kapalı (program çalışıyor). Tıkla: aç">✋</button><button class="b-fix" title="Bu makineyi satışa gönder: Town → (Halber'liler önce tamir) → satış → slota dönüş">🔧</button><button class="b-dist" title="Pot dağıtımı: kapalı">💧</button><button class="b-supply" title="Tedarik: VIP'ten alma, satış, alışveriş yaparken bas. Açıkken çantadaki değişiklikler kazanç/drop sayılmaz. Bitince tekrar bas.">📦</button><button class="b-keys" title="Özel tuşlar: Alt+F4, Ctrl+Alt+Del, Görev Yöneticisi…">⌨</button><button class="b-otp" title="Bu makinedeki karakterin seed'ini kopyala ve OTP sitesini aç">OTP</button><button class="b-take">Kontrolü al</button><button class="b-edit" title="Düzenle">⚙</button></div>
       <div class="num"></div>`;
     this.tile = t; this.video = t.querySelector("video"); this.center = t.querySelector(".center");
     t.querySelector(".name").textContent = this.m.name;
@@ -642,6 +643,26 @@ class Conn {
         if (!r.ok) throw new Error((await r.text()).trim() || r.status);
         const j = await r.json(); this.setManual(!!j.on);
       } catch (err) { alert(this.m.name + ": elle oyna değiştirilemedi: " + (err.message || err)); }
+    };
+    // 💧 Pot dağıtımı: PineappleExpress4'ün trade'ini kabul eder, gelen manayı VIP'e atar
+    t.querySelector(".b-dist").onclick = async e => {
+      e.stopPropagation();
+      if (this.distBusy) return;
+      this.distBusy = true;
+      const call = async (p, post) => {
+        const r = await fetch(apiBase(this.m) + p, { method: post ? "POST" : "GET", headers: { "X-Uplaj-Token": this.m.token }, signal: AbortSignal.timeout(8000) });
+        if (!r.ok) throw new Error((await r.text()).trim() || r.status);
+        return r.json();
+      };
+      try {
+        const cur = await call("/dist"); // eski programda elle oynayı boşuna açma
+        if (cur.on) this.setDist(await call("/dist?on=0", true));
+        else {
+          if (!(await call("/manual")).on) this.setManual(!!(await call("/manual?on=1", true)).on);
+          this.setDist(await call("/dist?on=1", true));
+        }
+      } catch (err) { alert(this.m.name + ": pot dağıtımı değiştirilemedi: " + (err instanceof TypeError ? "makineye ulaşılamadı ya da programı eski (0.9.246 gerekli)" : err.message || err)); } // eski programın 404'ü tarayıcıda TypeError olur
+      this.distBusy = false;
     };
     t.querySelector(".b-fix").onclick = async e => {
       e.stopPropagation();
@@ -979,6 +1000,25 @@ class Conn {
     if (!b) return;
     b.classList.toggle("on", on);
     b.title = on ? "Elle oyna: AÇIK — program bu makinede hiçbir şeye dokunmuyor. Tıkla: kapat" : "Elle oyna: kapalı (program çalışıyor). Tıkla: aç";
+  }
+  // 💧 Pot dağıtımı durumu: mavi = açık, yanında VIP'e atılan toplam
+  setDist(d){
+    this.dist = !!d.on;
+    const b = this.tile && this.tile.querySelector(".b-dist");
+    if (!b) return;
+    b.classList.toggle("on", this.dist);
+    b.textContent = this.dist ? "💧" + (d.moved || 0) : "💧";
+    b.title = this.dist
+      ? "Pot dağıtımı: AÇIK — PineappleExpress4'ün trade'ini kabul eder, çantadaki bütün manayı VIP'e atar (şimdiye kadar " + (d.moved || 0) + "). Tıkla: kapat (elle oyna açık kalır)"
+      : "Pot dağıtımı: kapalı. Tıkla: elle oynayı da açar; PineappleExpress4'ün trade'i kendiliğinden kabul edilir, çantadaki bütün mana VIP'e atılır. 10 dk yeni pot gelmezse kapanır";
+  }
+  async refreshDist(){
+    if (!this.manual && !this.dist) return; // yalnız elle oyna açıkken çalışır
+    if (this.distBusy) return;
+    try {
+      const r = await fetch(apiBase(this.m) + "/dist", { headers: { "X-Uplaj-Token": this.m.token }, signal: AbortSignal.timeout(8000) });
+      if (r.ok && !this.distBusy) this.setDist(await r.json());
+    } catch (e) {}
   }
   async refreshManual(){
     try {
@@ -1399,6 +1439,7 @@ async function allCall(path, filter){
   return out.filter(Boolean);
 }
 setInterval(() => conns.forEach(c => c.refreshManual()), 15000);
+setInterval(() => conns.forEach(c => c.refreshDist()), 5000);
 setTimeout(() => conns.forEach(c => c.refreshManual()), 2000);
 $("manAll").onclick = async () => {
   if (!confirm("Bütün makinelerde 'Elle oyna' açılsın mı? Program satış, PT, Genie, pot gibi hiçbir şeye dokunmaz.")) return;
