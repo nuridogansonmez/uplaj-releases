@@ -508,13 +508,15 @@ const KBD = {
   us: { ".": [0x37], ",": [0x36], "-": [0x2D], "_": [SH, 0x2D], "@": [SH, 0x1F], "!": [SH, 0x1E],
         "#": [SH, 0x20], "$": [SH, 0x21], "%": [SH, 0x22], "^": [SH, 0x23], "&": [SH, 0x24], "*": [SH, 0x25],
         "(": [SH, 0x26], ")": [SH, 0x27], "=": [0x2E], "+": [SH, 0x2E], "?": [SH, 0x38], "/": [0x38],
-        ":": [SH, 0x33], ";": [0x33], "'": [0x34], "\"": [SH, 0x34], "<": [SH, 0x36], ">": [SH, 0x37] },
+        ":": [SH, 0x33], ";": [0x33], "'": [0x34], "\"": [SH, 0x34], "<": [SH, 0x36], ">": [SH, 0x37],
+        "[": [0x2F], "]": [0x30], "{": [SH, 0x2F], "}": [SH, 0x30], "\\": [0x31], "|": [SH, 0x31], "`": [0x35], "~": [SH, 0x35] },
   tr: { ".": [0x38], ",": [0x31], "-": [0x2E], "_": [SH, 0x2E], "@": [ALTGR, 0x14], "!": [SH, 0x1E],
         "'": [SH, 0x1F], "^": [SH, 0x20], "+": [SH, 0x21], "%": [SH, 0x22], "&": [SH, 0x23], "/": [SH, 0x24],
         "(": [SH, 0x25], ")": [SH, 0x26], "=": [SH, 0x27], "*": [0x2D], "?": [SH, 0x2D], "#": [ALTGR, 0x20],
         "$": [ALTGR, 0x21], ":": [SH, 0x38], ";": [SH, 0x31], "\"": [0x35], "<": [0x64], ">": [SH, 0x64],
         "i": [0x34], "İ": [SH, 0x34], "ı": [0x0C], "I": [SH, 0x0C], "ş": [0x33], "Ş": [SH, 0x33], "ğ": [0x2F], "Ğ": [SH, 0x2F],
-        "ü": [0x30], "Ü": [SH, 0x30], "ö": [0x36], "Ö": [SH, 0x36], "ç": [0x37], "Ç": [SH, 0x37] },
+        "ü": [0x30], "Ü": [SH, 0x30], "ö": [0x36], "Ö": [SH, 0x36], "ç": [0x37], "Ç": [SH, 0x37],
+        "[": [ALTGR, 0x25], "]": [ALTGR, 0x26], "{": [ALTGR, 0x24], "}": [ALTGR, 0x27], "\\": [ALTGR, 0x2D], "|": [ALTGR, 0x2E] },
 };
 function charToKeys(ch){
   const map = KBD[store.get("uplaj.kbd", "us")] || KBD.us;
@@ -522,9 +524,51 @@ function charToKeys(ch){
   if (/[a-z]/.test(ch)) return [HID["Key" + ch.toUpperCase()]];
   if (/[A-Z]/.test(ch)) return [SH, HID["Key" + ch]];
   if (/[0-9]/.test(ch)) return [HID["Digit" + ch]];
-  if (ch === " ") return [HID.Space];
+  if (ch === " " || ch === "\u00a0") return [HID.Space];
+  if (ch === "\n") return [HID.Enter];
+  if (ch === "\t") return [HID.Tab];
   return null;
 }
+// Uzun metin: sırayla yazar (60 ms/karakter), ilerlemeyi gösterir. Esc durdurur;
+// kontrol başkasına geçerse ya da bağlantı koparsa kendisi durur.
+let typing = null;
+async function typeLong(c, txt, enter){
+  if (typing) { flash(typing.c, "zaten yazılıyor · durdurmak için Esc"); return; }
+  const sec = Math.ceil(txt.length * 0.06), lines = txt.split("\n").length;
+  if (!confirm(c.m.name + ": " + txt.length + " karakter" + (lines > 1 ? " (" + lines + " satır, her satır sonunda Enter)" : "") + " yazılacak, yaklaşık " + sec + " sn.\n\n" +
+    "Yazılacak kutu karşıda tıklanmış ve seçili mi? Değilse tuşlar oyuna gider." +
+    (c.manual ? "" : "\n\n✋ Elle oyna KAPALI: program araya girip yazıyı bozabilir. Önce açman daha güvenli.") + "\n\nYazarken bu sekmeden ayrılma. Durdurmak için Esc.")) return;
+  const job = typing = { c, stop: false };
+  const nap = ms => new Promise(r => setTimeout(r, ms));
+  const box = document.createElement("div");
+  box.style.cssText = "position:absolute;left:50%;top:40px;transform:translateX(-50%);background:#000c;color:#fff;padding:6px 12px;border-radius:8px;z-index:6;pointer-events:none;font-size:13px";
+  c.tile.appendChild(box);
+  let n = 0, why = "";
+  try {
+    if (!c.isOwner) { c.take(); for (let k = 0; k < 15 && !c.isOwner; k++) await nap(200); }
+    c.send(0x07); await nap(60); // basılı kalmış tuş olmasın
+    const all = [...txt];
+    for (const ch of all) {
+      if (job.stop) { why = "durduruldu"; break; }
+      if (!c.isOwner) { why = "kontrol bizde değil"; break; }
+      const keys = charToKeys(ch);
+      keys.forEach(u => c.send(0x01, u)); await nap(30);
+      [...keys].reverse().forEach(u => c.send(0x02, u)); await nap(30);
+      if (++n % 10 === 0) box.textContent = "⌨ " + n + " / " + all.length + " · durdur: Esc";
+    }
+    if (!why && enter) { const k = enter === "tab" ? HID.Tab : HID.Enter; await nap(50); c.send(0x01, k); await nap(40); c.send(0x02, k); }
+    c.send(0x07);
+  } finally { typing = null; box.remove(); }
+  if (why) alert(c.m.name + ": yazma yarıda kaldı (" + why + "): " + n + " / " + [...txt].length + " karakter yazıldı. Kutuyu temizleyip baştan yapıştır.");
+  else flash(c, "✓ " + n + " karakter yazıldı");
+}
+// yazarken basılan tuşlar araya karışmasın; Esc durdurur
+["keydown", "keyup"].forEach(k => document.addEventListener(k, e => {
+  if (!typing) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (k === "keydown" && e.code === "Escape") typing.stop = true;
+}, true));
+const cleanPaste = t => String(t || "").replace(/\r\n?/g, "\n").trim();
 function typeText(c, text, enter){
   const seq = [];
   for (const ch of String(text)) { const k = charToKeys(ch); if (k) seq.push(k); }
@@ -564,9 +608,13 @@ async function typeClipboard(c, enter){
   let txt = "";
   try { txt = await navigator.clipboard.readText(); } catch {}
   if (!txt) txt = prompt("Karşı PC'ye yazılacak metni yapıştır:") || "";
-  txt = txt.trim();
+  txt = cleanPaste(txt);
   if (!txt) return;
-  if (txt.length > 100) { alert("Metin çok uzun (en fazla 100 karakter)."); return; }
+  if (txt.length > 64 || txt.includes("\n")) {
+    const bad = untypeable(txt);
+    if (bad.length) { alert("Yazılamayan karakter var, yazılmadı: " + [...new Set(bad)].join(" ")); return; }
+    typeLong(c, txt, enter); return;
+  }
   const n = typeText(c, txt, enter);
   if (n !== txt.length) alert("Bazı karakterler (Türkçe harf / özel işaret) yazılamadı; sadece harf, rakam, boşluk ve - yazılır.");
 }
@@ -1387,11 +1435,11 @@ document.addEventListener("keydown", e => {
 });
 let pasteArmed = null, pasteTimer = null;
 function pasteToRemote(c, txt){
-  txt = String(txt || "").trim();
+  txt = cleanPaste(txt);
   if (!c || !txt) return;
-  if (txt.length > 64) { flash(c, "pano çok uzun, yazılmadı"); return; }
   const bad = untypeable(txt);
   if (bad.length) { flash(c, "yazılamayan karakter: " + [...new Set(bad)].join(" ")); return; }
+  if (txt.length > 64 || txt.includes("\n")) { typeLong(c, txt); return; }
   // Sadece rakamsa (OTP kodu) yazdıktan sonra Enter'a da bas
   const otp = /^\d{4,8}$/.test(txt);
   runSteps(c, otp ? [["text", txt], ["key", "Enter"]] : [["text", txt]]);
