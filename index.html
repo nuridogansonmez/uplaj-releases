@@ -2782,13 +2782,13 @@ setInterval(renderDrops, 60000);
   };
   $("buyNotOpen").onclick = () => send("/buy/config", { vending: false });
   const reset = () => { st = null; dirty = false; saved = ""; err(""); for (const k in F) F[k].value = ""; $("buySt").textContent = "…"; $("buyCnt").textContent = $("buyLog").textContent = $("buySum").textContent = ""; draw(); poll(); };
-  $("buyM").onchange = () => { store.set("uplaj.buy.m", $("buyM").value); reset(); };
+  $("buyM").onchange = () => { store.set("uplaj.buy.m2", $("buyM").value); reset(); };
   $("buyBtn").onclick = () => {
     stopCapture();
-    const sel = $("buyM"), was = String(store.get("uplaj.buy.m", "") || "");
+    const sel = $("buyM"), was = String(store.get("uplaj.buy.m2", "") || "");
     sel.replaceChildren(...conns.map(c => new Option(c.m.name, c.m.id)));
-    // ilk açılış: kvm3 (pot pazarını kuran makine)
-    const def = conns.find(c => /^https?:\/\/ko3\./.test(c.m.url));
+    // ilk açılış: kvm4 (pot pazarını kuran makine)
+    const def = conns.find(c => /^https?:\/\/ko4\./.test(c.m.url));
     if ([...sel.options].some(o => o.value === was)) sel.value = was; else if (def) sel.value = String(def.m.id);
     $("buyDlg").showModal(); reset();
   };
