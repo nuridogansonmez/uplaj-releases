@@ -149,6 +149,8 @@
   <button id="autoAll" title="Bütün makinelerde 'Elle oyna'yı kapat: program kaldığı yerden devam eder">🤖 Hepsi oto</button>
   <button id="genieStopAll" title="Bütün atakçıların Genie'sini aynı anda durdurur; geri açılmasın diye 'Elle oyna'yı da açar. Priest'e ve elle oynanan makinelere dokunmaz.">⏹ Genie durdur</button>
   <button id="genieGoAll" title="⏹ ile durdurulanların Genie'sini aynı anda başlatır ve 'Elle oyna'yı kapatır. Kasabadakinde Genie açılmaz.">▶ Genie başlat</button>
+  <button class="trolBtn" data-m="kvm5" title="Troll Captain çekişi. Yalnız TropicanaCherry6 oyundayken çalışır; başka çar girince kendisi durur. Açınca Elle oyna da açılır.">🏹 kvm5 …</button>
+  <button class="trolBtn" data-m="kvm6" title="Troll Captain çekişi. Yalnız LemonHaze oyundayken çalışır; başka çar girince kendisi durur. Açınca Elle oyna da açılır.">🏹 kvm6 …</button>
   <button id="fixAll" title="Oto satışı açık bütün makineleri satışa gönder: Town → (Halber'liler önce tamir) → satış → slota dönüş. Boss sonrası hepsi ölünce üstlerini boşaltmak için.">🔧 Hepsi tamir+sat</button>
   <button id="buyBtn" title="Potion of Soul alış pazarı: fiyat, adet, eşik; başlat / durdur">🧪 Pot pazarı</button>
   <input type="file" id="updFile" accept=".exe" hidden>
@@ -1545,6 +1547,38 @@ for (const [id, start] of [["genieStopAll", false], ["genieGoAll", true]]) $(id)
     if (bad.length) alert((start ? "Genie başlatılamayanlar:\n" : "Genie durdurulamayanlar:\n") + bad.join("\n"));
   } finally { b.forEach(x => x.disabled = false); $(id).textContent = t; }
 };
+// 🏹 Troll Captain çekişi aç/kapa: işaret makinenin pullOnly listesinde durur ("trol-cekis",
+// hiçbir çarın adı değil), Mac'teki trol_gozcu.py onu okuyup döngüyü başlatır/durdurur.
+const trolMark = "trol-cekis";
+for (const b of document.querySelectorAll(".trolBtn")) {
+  const conn = () => conns.find(c => c.m.name.trim().toLowerCase() === b.dataset.m);
+  const call = async (path, body) => {
+    const c = conn(), r = await fetch(apiBase(c.m) + path, { method: body === undefined ? "GET" : "POST", headers: { "X-Uplaj-Token": c.m.token }, body: body || undefined, signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw new Error((await r.text()).trim() || r.status);
+    return r.json();
+  };
+  const show = async () => {
+    b.style.display = conn() ? "" : "none";
+    if (!conn() || b.disabled) return;
+    try {
+      const s = await call("/stash/status"), on = (s.pullOnly || []).includes(trolMark);
+      if (b.disabled) return;
+      b.dataset.on = on ? "1" : ""; b.textContent = `🏹 ${b.dataset.m} çekiş: ${on ? s.manual ? "açık" : "bekliyor (Elle oyna kapalı)" : "kapalı"}`;
+      b.style.outline = on ? "2px solid #3c6" : "";
+    } catch (e) { b.textContent = `🏹 ${b.dataset.m} çekiş: ?`; }
+  };
+  b.onclick = async () => {
+    b.disabled = true;
+    try {
+      const s = await call("/stash/status"), old = s.pullOnly || [], on = !old.includes(trolMark);
+      if (on && !old.length) throw new Error("çekilecekler listesi boş, açılamadı");
+      if (on && !s.manual) await call("/manual?on=1", "");
+      await call("/stash/config", JSON.stringify({ pullOnly: on ? [...old, trolMark] : old.filter(x => x !== trolMark) }));
+    } catch (e) { alert(b.dataset.m + ": " + (e.name === "TypeError" || e.name === "TimeoutError" ? "bağlanamadı" : e.message)); }
+    b.disabled = false; await show(); const c = conn(); if (c) c.refreshManual();
+  };
+  setTimeout(show, 1500); setInterval(() => { if (!document.hidden) show(); }, 10000);
+}
 $("fixAll").onclick = async () => {
   if (!confirm("Oto satışı açık bütün makineler satışa gitsin mi?\nTown → Halber'liler önce tamir → satış → slota dönüş (bekçiler Ruber'de satar).")) return;
   const skip = await allCall("/stash/sell?step=all", st => !st.sell ? "oto satış kapalı, gönderilmedi" : st.manual ? "elle oyna açık, gönderilmedi" : st.running ? "zaten bir iş yapıyor, gönderilmedi" : "");
