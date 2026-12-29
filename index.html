@@ -147,6 +147,8 @@
   <button id="upd" title="İnternetteki son sürümü bütün makinelere kur (Shift+tık: exe dosyası seç)">Güncelle</button>
   <button id="manAll" title="Bütün makinelerde 'Elle oyna'yı aç: program hiçbir şeye dokunmaz (satış, PT, Genie, pot…)">✋ Hepsi elle</button>
   <button id="autoAll" title="Bütün makinelerde 'Elle oyna'yı kapat: program kaldığı yerden devam eder">🤖 Hepsi oto</button>
+  <button id="genieStopAll" title="Bütün atakçıların Genie'sini aynı anda durdurur; geri açılmasın diye 'Elle oyna'yı da açar. Priest'e ve elle oynanan makinelere dokunmaz.">⏹ Genie durdur</button>
+  <button id="genieGoAll" title="⏹ ile durdurulanların Genie'sini aynı anda başlatır ve 'Elle oyna'yı kapatır. Kasabadakinde Genie açılmaz.">▶ Genie başlat</button>
   <button id="fixAll" title="Oto satışı açık bütün makineleri satışa gönder: Town → (Halber'liler önce tamir) → satış → slota dönüş. Boss sonrası hepsi ölünce üstlerini boşaltmak için.">🔧 Hepsi tamir+sat</button>
   <button id="buyBtn" title="Potion of Soul alış pazarı: fiyat, adet, eşik; başlat / durdur">🧪 Pot pazarı</button>
   <input type="file" id="updFile" accept=".exe" hidden>
@@ -1494,6 +1496,55 @@ $("manAll").onclick = async () => {
   const bad = await allCall("/manual?on=1"); conns.forEach(c => c.refreshManual()); if (bad.length) alert("Açılamadı:\n" + bad.join("\n"));
 };
 $("autoAll").onclick = async () => { const bad = await allCall("/manual?on=0"); conns.forEach(c => c.refreshManual()); if (bad.length) alert("Kapatılamadı:\n" + bad.join("\n")); };
+// Genie'leri aynı anda durdur / başlat. Durdurunca "Elle oyna" da açılır (yoksa
+// program ~90 sn sonra Genie'yi kendisi açıyor); başlat yalnız bunların elle
+// oynasını kapatır, kullanıcının elle oynadığı makineye dokunmaz.
+const geniePriest = "GreenCrack";
+const genieHeld = () => { try { return JSON.parse(localStorage.getItem("uplaj.genieHeld")) || []; } catch (e) { return []; } };
+async function genieAll(start){
+  const held = genieHeld(), now = new Set(held);
+  const out = await Promise.all(conns.map(async c => {
+    const id = String(c.m.id), H = { "X-Uplaj-Token": c.m.token };
+    const call = async (path, method = "POST") => {
+      const r = await fetch(apiBase(c.m) + path, { method, headers: H, signal: AbortSignal.timeout(8000) });
+      if (!r.ok) throw new Error((await r.text()).trim() || r.status);
+      return r.json();
+    };
+    try {
+      const st = await call("/stash/status", "GET");
+      if (st.char === geniePriest) return "";
+      const mine = held.includes(id);
+      if (st.manual && !mine) return c.m.name + ": elle oynanıyor, dokunulmadı";
+      if (!start && st.manual) return ""; // zaten durduruldu
+      if (start && st.manual) await call("/manual?on=0");
+      const job = start ? "genie" : "genieoff";
+      let s = await call("/party/" + job);
+      if (s.job !== job) { // iş alınmadı (satışta, çekiyor…)
+        if (start) now.delete(id);
+        return c.m.name + ": " + (s.lines || []).slice(-1)[0];
+      }
+      for (const end = Date.now() + (start ? 80000 : 20000); s.running && Date.now() < end; ) {
+        await new Promise(r => setTimeout(r, 700));
+        s = await call("/party/status", "GET");
+      }
+      const last = (s.lines || []).slice(-1)[0] || "", ok = last.includes(start ? "Genie çalışıyor" : "Genie kapatıldı");
+      if (start) now.delete(id);
+      else if (ok) { await call("/manual?on=1"); now.add(id); }
+      return ok ? "" : c.m.name + ": " + last;
+    } catch (e) { return c.m.name + ": " + (e.name === "TypeError" || e.name === "TimeoutError" ? "bağlanamadı" : e.message); }
+  }));
+  localStorage.setItem("uplaj.genieHeld", JSON.stringify([...now]));
+  conns.forEach(c => c.refreshManual());
+  return out.filter(Boolean);
+}
+for (const [id, start] of [["genieStopAll", false], ["genieGoAll", true]]) $(id).onclick = async () => {
+  const b = [$("genieStopAll"), $("genieGoAll")], t = $(id).textContent;
+  b.forEach(x => x.disabled = true); $(id).textContent = "⏳ …";
+  try {
+    const bad = await genieAll(start);
+    if (bad.length) alert((start ? "Genie başlatılamayanlar:\n" : "Genie durdurulamayanlar:\n") + bad.join("\n"));
+  } finally { b.forEach(x => x.disabled = false); $(id).textContent = t; }
+};
 $("fixAll").onclick = async () => {
   if (!confirm("Oto satışı açık bütün makineler satışa gitsin mi?\nTown → Halber'liler önce tamir → satış → slota dönüş (bekçiler Ruber'de satar).")) return;
   const skip = await allCall("/stash/sell?step=all", st => !st.sell ? "oto satış kapalı, gönderilmedi" : st.manual ? "elle oyna açık, gönderilmedi" : st.running ? "zaten bir iş yapıyor, gönderilmedi" : "");
