@@ -205,9 +205,9 @@
   <table style="width:100%;border-collapse:collapse"><thead><tr style="text-align:left;color:var(--dim)"><th>Makine</th><th title="İşaretliyse program bu makinede hiçbir şeye dokunmaz: VIP, satış, HP/mana, envanter/Genie bekçisi, PT otomatiği, ölüm akışı, çekme istekleri durur. Ayarlar silinmez; tiki kaldırınca hepsi devam eder.">Elle oyna</th><th>Oto</th><th>Boş göz ≤</th><th></th><th>Mana</th><th>Mana &lt;</th><th>Al</th><th></th><th title="Çantada bundan fazla mana birikince fazlasını VIP'e atar (voucher)">Fazla manayı VIP'e at, çantada bırak</th><th>Atılan</th><th>Son</th></tr></thead><tbody id="vipRows"></tbody></table>
 </dialog>
 <dialog id="sellDlg" style="width:min(980px,96vw);max-height:90vh;overflow:auto">
-  <div style="display:flex;gap:8px;align-items:center"><h3 style="margin:0;flex:1">💰 Sat</h3><button id="sellAll">Hepsine sat</button><button id="sellStopAll">Hepsini durdur</button><button id="sellClose">Kapat</button></div>
+  <div style="display:flex;gap:8px;align-items:center"><h3 style="margin:0;flex:1">💰 Sat</h3><label style="color:var(--dim)" title="Yer, karakterin konumundan kendiliğinden anlaşılır. Seçince liste, Hepsine sat ve Hepsini durdur yalnız o yerdekilere uygulanır.">Yer <select id="sellPlace"><option value="">Hepsi</option><option value="emc">EMC</option><option value="eslant">Eslant</option></select></label><button id="sellAll">Hepsine sat</button><button id="sellStopAll">Hepsini durdur</button><button id="sellClose">Kapat</button></div>
   <div style="color:var(--dim);margin:8px 0">Çarı satıcının (Ruber) yanına götür, <b>Sat</b>'a bas: VIP'i olan VIP'teki satılıkları alıp satar, olmayan çantadakini satar (+'lı silah/zırh); pot, malzeme ve saklananlar satılmaz (satıştan önce envanterde görülen gözlere dokunulmaz). Town atmaz, slota dönmez. Envanter açık olmalı. <b>Döngü</b>: ne olursa olsun tam satış döngüsünü başlatır (Town → satış → VIP'ten al → slota dönüş); sürmekte olan bir iş varsa önce onu durdurur, priest/buff/arkadaş beklemelerine bakmaz. <b>Oto</b>: çanta dolunca kendisi Town → satış → slota dönüş yapar.</div>
-  <table style="width:100%;border-collapse:collapse"><thead><tr style="text-align:left;color:var(--dim)"><th>Makine</th><th></th><th>Oto</th><th title="Bekçi: slotta durur, avlanmaz; satıştan dönen arkadaşlarını çeker. Bekçi değilse saldırgan: kendi bekçisi yoksa/meşgulse o da çeker.">Bekçi</th><th title="Halber: satış Ruber yerine Halber'de; önce tamir (kıyafet + silahlar), sonra satış. Silah yanınca envanterin ilk 2 gözündeki yedek takılır; bu 2 göz satılmaz / VIP'e atılmaz. Bekçi seçiliyse yine Ruber'e gider.">Halber</th><th title="Satıştan dönünce bu makineyi slota çekecek arkadaşlar (aynı slottakiler). İşaretlilere sırayla sorulur. Değişiklik bir sonraki satışta geçerli olur.">Çekecek arkadaşlar</th><th>Son</th></tr></thead><tbody id="sellRows"></tbody></table>
+  <table style="width:100%;border-collapse:collapse"><thead><tr style="text-align:left;color:var(--dim)"><th>Makine</th><th title="Karakterin şu anki yeri. EMC (El Morad Castle): tamir ve satış Yasval'da, priest Ruber'de satar. Eslant: Halber / Ruber.">Yer</th><th></th><th>Oto</th><th title="Bekçi: slotta durur, avlanmaz; satıştan dönen arkadaşlarını çeker. Bekçi değilse saldırgan: kendi bekçisi yoksa/meşgulse o da çeker.">Bekçi</th><th title="Halber: satış Ruber yerine Halber'de; önce tamir (kıyafet + silahlar), sonra satış. Silah yanınca envanterin ilk 2 gözündeki yedek takılır; bu 2 göz satılmaz / VIP'e atılmaz. Bekçi seçiliyse yine Ruber'e gider.">Halber</th><th title="Satıştan dönünce bu makineyi slota çekecek arkadaşlar (aynı slottakiler). İşaretlilere sırayla sorulur. Değişiklik bir sonraki satışta geçerli olur.">Çekecek arkadaşlar</th><th>Son</th></tr></thead><tbody id="sellRows"></tbody></table>
 </dialog>
 <dialog id="ptDlg" style="width:min(620px,96vw);max-height:90vh;overflow:auto">
   <div style="display:flex;gap:8px;align-items:center"><h3 style="margin:0;flex:1">👥 PT'ye al + slota çek</h3><button id="ptClose">Kapat</button></div>
@@ -2665,6 +2665,17 @@ setInterval(renderDrops, 60000);
   const H = m => ({ "X-Uplaj-Token": m.token, "Content-Type": "application/json" });
   const api = (m, p, opt = {}) => fetch(apiBase(m) + p, { ...opt, headers: H(m) });
   const esc = t => String(t).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+  // yer: ajanla aynı ölçü (elmorad.go): eski kasabadan (538,563) 700'den uzak = EMC
+  const near = (p, x, y, d) => Math.max(Math.abs(p[0] - x), Math.abs(p[1] - y)) <= d;
+  function placeOf(p){
+    if (!p || p.length !== 2) return ["", "?"];
+    if (!near(p, 538, 563, 700)) return ["emc", near(p, 1601, 418, 150) ? "EMC · kasaba" : "EMC"];
+    if (near(p, 538, 563, 150)) return ["eslant", "Eslant · kasaba"];
+    if (near(p, 652, 860, 80)) return ["eslant", "Eslant"];
+    return ["", "başka yer"];
+  }
+  const shown = tr => { const f = $("sellPlace").value; return !f || tr.dataset.place === f; };
+  const filter = () => { for (const tr of $("sellRows").children) tr.style.display = shown(tr) ? "" : "none"; };
   const sell = (tr, c) => api(c.m, "/stash/sell?step=here", { method: "POST" }).then(() => setTimeout(() => poll(tr, c), 1500));
   const stop = (tr, c) => api(c.m, "/stash/stop", { method: "POST" }).then(() => setTimeout(() => poll(tr, c), 1000));
   // satış döngüsü: ne olursa olsun başlat. Bir iş sürüyorsa önce durdur, bitmesini
@@ -2687,6 +2698,7 @@ setInterval(renderDrops, 60000);
   function rows(){
     $("sellRows").innerHTML = conns.map(c => `<tr data-id="${c.m.id}" style="border-top:1px solid #fff2">
       <td style="padding:6px 4px"><b>${esc(c.m.name)}</b></td>
+      <td class="sPlace" style="white-space:nowrap;font-size:12px"></td>
       <td style="white-space:nowrap"><button class="sSell">Sat</button> <button class="sCycle" title="Satış döngüsünü başlat: Town → satış → slota dönüş (beklemelere bakmaz)">Döngü</button> <button class="sStop">Durdur</button></td>
       <td><input type="checkbox" class="sAuto" title="Çanta dolunca kendisi Town → satış → slota dönüş"></td>
       <td><input type="checkbox" class="sGuard" title="Bekçi (işaretsiz: saldırgan)"></td>
@@ -2718,6 +2730,10 @@ setInterval(renderDrops, 60000);
       const r = await api(c.m, "/stash/status");
       if (r.status === 404) { last.textContent = "ajan eski (güncelle)"; return; }
       const s = await r.json();
+      const [pl, plT] = placeOf(s.pos);
+      tr.dataset.place = pl;
+      tr.querySelector(".sPlace").textContent = plT;
+      tr.style.display = shown(tr) ? "" : "none";
       const a = tr.querySelector(".sAuto");
       a.disabled = s.sell === undefined;
       if (document.activeElement !== a) a.checked = !!s.sell;
@@ -2740,8 +2756,10 @@ setInterval(renderDrops, 60000);
   const each = f => { for (const tr of $("sellRows").children) { const c = conns.find(x => String(x.m.id) === tr.dataset.id); if (c) f(tr, c); } };
   $("sellBtn").onclick = () => { stopCapture(); $("sellDlg").showModal(); rows(); };
   $("sellClose").onclick = () => $("sellDlg").close();
-  $("sellAll").onclick = () => { if (confirm("Bütün makinelerde çanta yanındaki satıcıya satılsın mı?")) each(sell); };
-  $("sellStopAll").onclick = () => each(stop);
+  const placeName = () => $("sellPlace").value ? $("sellPlace").selectedOptions[0].text + "'deki makinelerde" : "Bütün makinelerde";
+  $("sellPlace").onchange = filter;
+  $("sellAll").onclick = () => { if (confirm(placeName() + " çanta yanındaki satıcıya satılsın mı?")) each((tr, c) => shown(tr) && sell(tr, c)); };
+  $("sellStopAll").onclick = () => each((tr, c) => shown(tr) && stop(tr, c));
   setInterval(() => { if ($("sellDlg").open) each(poll); }, 3000);
 })();
 // ---------- + Bas (Magic Anvil)
