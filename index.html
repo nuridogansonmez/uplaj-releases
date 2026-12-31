@@ -1604,12 +1604,24 @@ $("share").onclick = () => {
     // {ekle:[…]}: listeyi değiştirmez, yalnız yenileri ekler (kayıtlı OTP'ler kalır)
     if (list && Array.isArray(list.ekle)) {
       let n = 0;
+      const got = [], miss = [];
       list.ekle.forEach((m, i) => {
-        const old = machines.find(x => apiBase(x) === apiBase({ url: String(m.url) }));
-        if (old) old.token = String(m.token);
-        else { machines.push({ id: Date.now() + i, name: String(m.name), url: String(m.url), token: String(m.token), otp: "", off: [] }); n++; }
+        let x = machines.find(x => apiBase(x) === apiBase({ url: String(m.url) }));
+        if (x) x.token = String(m.token);
+        else { x = { id: Date.now() + i, name: String(m.name), url: String(m.url), token: String(m.token), otp: "", off: [] }; machines.push(x); n++; }
+        // hesap: o hesabın bu tarayıcıda kayıtlı OTP satırını öbür makineden kopyala (kodda seed yok)
+        const acc = String(m.hesap || "").toLowerCase();
+        if (!acc) return;
+        const has = o => parseOtp(o.otp).filter(r => r.id.toLowerCase() === acc && r.seed);
+        if (!has(x).length) {
+          const rows = new Map();
+          machines.forEach(o => { if (o !== x) has(o).forEach(r => rows.set(r.name + "|" + r.seed, `${r.name} | ${r.id} | ${r.seed}`)); });
+          if (rows.size) x.otp = [x.otp, ...rows.values()].filter(Boolean).join("\n");
+        }
+        (has(x).length ? got : miss).push(m.hesap);
       });
-      saveMachines(); rebuild(); alert(n + " makine eklendi, eskilere dokunulmadı.");
+      saveMachines(); rebuild();
+      alert(n + " makine eklendi, eskilere dokunulmadı." + (got.length ? "\nOTP'si hazır: " + got.join(", ") : "") + (miss.length ? "\nOTP'si bu tarayıcıda bulunamadı: " + miss.join(", ") : ""));
       return;
     }
     if (!Array.isArray(list)) throw 0;
