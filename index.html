@@ -151,6 +151,7 @@
   <button id="genieGoAll" title="⏹ ile durdurulanların Genie'sini aynı anda başlatır ve 'Elle oyna'yı kapatır. Kasabadakinde Genie açılmaz.">▶ Genie başlat</button>
   <button class="trolBtn" data-m="kvm5" title="Troll Captain çekişi. Yalnız TropicanaCherry6 oyundayken çalışır; başka çar girince kendisi durur. Açınca Elle oyna da açılır.">🏹 kvm5 …</button>
   <button class="trolBtn" data-m="kvm6" title="Troll Captain çekişi. Yalnız LemonHaze oyundayken çalışır; başka çar girince kendisi durur. Açınca Elle oyna da açılır.">🏹 kvm6 …</button>
+  <button id="normBtn" title="Değişen ayarları (bekçi, çekenler, Halber, yaratık tiki…) kayıtlı normal düzene tek tuşla döndürür">↩ Normal düzen</button>
   <button id="fixAll" title="Oto satışı açık bütün makineleri satışa gönder: Town → (Halber'liler önce tamir) → satış → slota dönüş. Boss sonrası hepsi ölünce üstlerini boşaltmak için.">🔧 Hepsi tamir+sat</button>
   <button id="buyBtn" title="Potion of Soul alış pazarı: fiyat, adet, eşik; başlat / durdur">🧪 Pot pazarı</button>
   <input type="file" id="updFile" accept=".exe" hidden>
@@ -208,6 +209,16 @@
   <div style="display:flex;gap:8px;align-items:center"><h3 style="margin:0;flex:1">💰 Sat</h3><label style="color:var(--dim)" title="Yer, karakterin konumundan kendiliğinden anlaşılır. Seçince liste, Hepsine sat ve Hepsini durdur yalnız o yerdekilere uygulanır.">Yer <select id="sellPlace"><option value="">Hepsi</option><option value="emc">EMC</option><option value="eslant">Eslant</option></select></label><button id="sellAll">Hepsine sat</button><button id="sellStopAll">Hepsini durdur</button><button id="sellClose">Kapat</button></div>
   <div style="color:var(--dim);margin:8px 0">Çarı satıcının (Ruber) yanına götür, <b>Sat</b>'a bas: VIP'i olan VIP'teki satılıkları alıp satar, olmayan çantadakini satar (+'lı silah/zırh); pot, malzeme ve saklananlar satılmaz (satıştan önce envanterde görülen gözlere dokunulmaz). Town atmaz, slota dönmez. Envanter açık olmalı. <b>Döngü</b>: ne olursa olsun tam satış döngüsünü başlatır (Town → satış → VIP'ten al → slota dönüş); sürmekte olan bir iş varsa önce onu durdurur, priest/buff/arkadaş beklemelerine bakmaz. <b>Oto</b>: çanta dolunca kendisi Town → satış → slota dönüş yapar.</div>
   <table style="width:100%;border-collapse:collapse"><thead><tr style="text-align:left;color:var(--dim)"><th>Makine</th><th title="Karakterin şu anki yeri. EMC (El Morad Castle): tamir ve satış Yasval'da, priest Ruber'de satar. Eslant: Halber / Ruber.">Yer</th><th></th><th>Oto</th><th title="Bekçi: slotta durur, avlanmaz; satıştan dönen arkadaşlarını çeker. Bekçi değilse saldırgan: kendi bekçisi yoksa/meşgulse o da çeker.">Bekçi</th><th title="Halber: satış Ruber yerine Halber'de; önce tamir (kıyafet + silahlar), sonra satış. Silah yanınca envanterin ilk 2 gözündeki yedek takılır; bu 2 göz satılmaz / VIP'e atılmaz. Bekçi seçiliyse yine Ruber'e gider.">Halber</th><th title="Satıştan dönünce bu makineyi slota çekecek arkadaşlar (aynı slottakiler). İşaretlilere sırayla sorulur. Değişiklik bir sonraki satışta geçerli olur.">Çekecek arkadaşlar</th><th>Son</th></tr></thead><tbody id="sellRows"></tbody></table>
+</dialog>
+<dialog id="normDlg" style="width:min(820px,96vw);max-height:90vh;overflow:auto">
+  <div style="display:flex;gap:8px;align-items:center"><h3 style="margin:0;flex:1">↩ Normal düzen</h3><button id="normClose">Kapat</button></div>
+  <div style="color:var(--dim);margin:8px 0">Listede şu anki ayarın normalden farkı yazar (<b>şimdi → normal</b>). Yalnız ayarlar değişir: oyuna giriş/çıkış yapılmaz, "Elle oyna"ya dokunulmaz.</div>
+  <table style="width:100%;border-collapse:collapse"><tbody id="normRows"></tbody></table>
+  <div id="normMsg" style="margin:10px 0;white-space:pre-wrap"></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <button id="normGo" class="primary">Seçilenleri normale döndür</button>
+    <button id="normSave" title="Seçili makinelerin şu anki ayarları yeni normal olur; eski kayıt silinir">Şu anki ayarları normal olarak kaydet</button>
+  </div>
 </dialog>
 <dialog id="ptDlg" style="width:min(620px,96vw);max-height:90vh;overflow:auto">
   <div style="display:flex;gap:8px;align-items:center"><h3 style="margin:0;flex:1">👥 PT'ye al + slota çek</h3><button id="ptClose">Kapat</button></div>
@@ -2761,6 +2772,66 @@ setInterval(renderDrops, 60000);
   $("sellAll").onclick = () => { if (confirm(placeName() + " çanta yanındaki satıcıya satılsın mı?")) each((tr, c) => shown(tr) && sell(tr, c)); };
   $("sellStopAll").onclick = () => each((tr, c) => shown(tr) && stop(tr, c));
   setInterval(() => { if ($("sellDlg").open) each(poll); }, 3000);
+})();
+// ---------- Normal düzen: kayıt her makinenin kendisinde (/stash/normal)
+(() => {
+  const esc = t => String(t).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+  const names = { char: "karakter", guard: "bekçi", halber: "Halber", priest: "priest", noTick: "yaratık tiki elle", mates: "onu çekenler", pullOnly: "yalnız bunları çeker", ptOnly: "PT'ye yalnız bunları çağırır",
+    sell: "oto satış", back: "slota dönüş", auto: "VIP'e at", min: "boş göz sınırı", mana: "mana al", manaMin: "mana sınırı", manaTake: "alınacak mana", manaPut: "fazla manayı at", manaKeep: "kalacak mana",
+    hp: "can potu al", hpMin: "can potu sınırı", hpTake: "alınacak can potu", ruberSell: "Ruber'de sat", plusFirst: "önce +'lı silah", dog: "köpek", dogKey: "köpek tuşu", spot: "nokta", spotTo: "nokta sonu" };
+  const mateName = u => { const c = conns.find(x => apiBase(x.m) === u); return c ? c.m.name : u.replace(/^https?:\/\//, "").split(".")[0]; };
+  const show = (k, v) => k === "mates" ? (v || []).map(mateName).join(", ") || "kimse" : k === "pullOnly" ? (v || []).map(x => x === trolMark ? "🏹 yaratık çekişi" : x).join(", ") || "herkes" : k === "ptOnly" ? (v || []).join(", ") || "herkes"
+    : typeof v === "boolean" ? (v ? "açık" : "kapalı") : Array.isArray(v) ? (v.some(Boolean) ? v.join(",") : "yok") : String(v ?? "") || "yok";
+  const same = (a, b) => JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
+  const diff = d => Object.keys(names).filter(k => Array.isArray(d.cfg[k]) || Array.isArray(d.now[k]) ? !same(d.now[k], d.cfg[k]) : d.now[k] !== d.cfg[k]);
+  async function call(c, q, body){
+    const r = await fetch(apiBase(c.m) + "/stash/normal" + (q || ""), { method: q ? "POST" : "GET", headers: { "X-Uplaj-Token": c.m.token }, body, signal: AbortSignal.timeout(8000) });
+    if (r.status === 404) throw new Error("ajan eski (güncelle)");
+    if (!r.ok) throw new Error((await r.text()).trim() || r.status);
+    return r.json();
+  }
+  const err = e => e.name === "TypeError" || e.name === "TimeoutError" ? "bağlanamadı" : e.message;
+  let busy = false;
+  function fill(tr, d){
+    const box = tr.querySelector("input"), out = tr.querySelector(".nTxt"), df = d.saved ? diff(d) : [];
+    box.disabled = false; box.checked = df.length > 0;
+    out.innerHTML = !d.saved ? "normal henüz kaydedilmemiş" : !df.length ? "✅ normalde"
+      : df.map(k => `<span style="white-space:nowrap"><b>${esc(names[k])}</b>:</span> ${esc(show(k, d.now[k]))} → ${esc(show(k, d.cfg[k]))}`).join("<br>")
+        + (df.includes("char") ? `<br><span style="color:#fb5">⚠ Bu makinede oyuna ${esc(d.cfg.char)} girmiş olmalı</span>` : "");
+  }
+  async function load(){
+    $("normRows").innerHTML = conns.map(c => `<tr data-id="${c.m.id}" style="border-top:1px solid #fff2;vertical-align:top">
+      <td style="padding:6px 4px;white-space:nowrap"><label style="display:inline-flex;gap:6px;align-items:center;margin:0"><input type="checkbox" disabled style="width:auto;margin:0"> <b>${esc(c.m.name)}</b></label></td><td class="nTxt" style="width:100%;padding:6px 4px;font-size:12px;line-height:1.6">…</td></tr>`).join("");
+    await each(() => true, "");
+  }
+  async function each(pick, q){
+    return (await Promise.all([...$("normRows").children].map(async tr => {
+      const c = conns.find(x => String(x.m.id) === tr.dataset.id); if (!c || !pick(tr)) return "";
+      try { fill(tr, await call(c, q)); return q ? "+" : ""; }
+      catch (e) { tr.querySelector(".nTxt").textContent = err(e); return q ? c.m.name + ": " + err(e) : ""; }
+    }))).filter(Boolean);
+  }
+  async function act(q, done){
+    if (busy) return;
+    const pick = tr => tr.querySelector("input").checked;
+    if (![...$("normRows").children].some(pick)) { $("normMsg").textContent = "Makine seçilmedi."; return; }
+    busy = true; $("normGo").disabled = $("normSave").disabled = true; $("normMsg").textContent = "⏳ …";
+    // iki ayrı PT için bölünen makine listesi de normale döner: herkes herkesi tanısın
+    if (q === "?do=apply") {
+      const all = JSON.stringify(conns.map(c => ({ url: apiBase(c.m), token: c.m.token })));
+      await Promise.all([...$("normRows").children].filter(pick).map(tr => {
+        const c = conns.find(x => String(x.m.id) === tr.dataset.id);
+        return c && fetch(apiBase(c.m) + "/party/peers", { method: "POST", headers: { "X-Uplaj-Token": c.m.token }, body: all, signal: AbortSignal.timeout(8000) }).catch(() => null);
+      }));
+    }
+    const out = await each(pick, q), bad = out.filter(x => x !== "+");
+    $("normMsg").textContent = `${out.length - bad.length} makinede ${done}.` + (bad.length ? "\nOlmayanlar:\n" + bad.join("\n") : "");
+    busy = false; $("normGo").disabled = $("normSave").disabled = false;
+  }
+  $("normBtn").onclick = () => { stopCapture(); $("normMsg").textContent = ""; $("normDlg").showModal(); load(); };
+  $("normClose").onclick = () => $("normDlg").close();
+  $("normGo").onclick = () => act("?do=apply", "normal düzene dönüldü");
+  $("normSave").onclick = () => { if (confirm("Seçili makinelerin ŞU ANKİ ayarları yeni normal olsun mu? Eski normal silinir.")) act("?do=save", "normal kaydedildi"); };
 })();
 // ---------- + Bas (Magic Anvil)
 (() => {
