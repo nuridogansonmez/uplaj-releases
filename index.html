@@ -1601,6 +1601,17 @@ $("share").onclick = () => {
   if (!input || input === code) return;
   try {
     const list = JSON.parse(decodeURIComponent(escape(atob(input.trim()))));
+    // {ekle:[…]}: listeyi değiştirmez, yalnız yenileri ekler (kayıtlı OTP'ler kalır)
+    if (list && Array.isArray(list.ekle)) {
+      let n = 0;
+      list.ekle.forEach((m, i) => {
+        const old = machines.find(x => apiBase(x) === apiBase({ url: String(m.url) }));
+        if (old) old.token = String(m.token);
+        else { machines.push({ id: Date.now() + i, name: String(m.name), url: String(m.url), token: String(m.token), otp: "", off: [] }); n++; }
+      });
+      saveMachines(); rebuild(); alert(n + " makine eklendi, eskilere dokunulmadı.");
+      return;
+    }
     if (!Array.isArray(list)) throw 0;
     machines = list.map((m, i) => ({ id: Date.now() + i, name: String(m.name), url: String(m.url), token: String(m.token), otp: String(m.otp || ""), off: Array.isArray(m.off) ? m.off.map(String) : [] }));
     const ou = list.map(m => m.otpUrl).find(Boolean); if (ou) store.set("uplaj.otpUrl", String(ou));
